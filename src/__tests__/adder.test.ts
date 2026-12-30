@@ -53,5 +53,11 @@ describe('Stage 4 — binary adders', () => {
     expect(maxWithCin.sum).toBe(15)
     expect(maxWithCin.cout).toBe(1)
     expect(maxWithCin.total5Bit).toBe(31)
+
+    // Stage 4 puzzle: sum=2 (0010), cout=1 (total 18) is solvable via 11 + 7 or 15 + 3
+    const puzzle = rippleCarryAdder4Bit(11, 7, 0)
+    expect(puzzle.sum).toBe(2)
+    expect(puzzle.cout).toBe(1)
+    expect(puzzle.total5Bit).toBe(18)
   })
 })

@@ -97,16 +97,12 @@ export function CompletionCardModal({
           return
         }
 
-        // Background gradient (oscilloscope deep slate)
-        const bgGrad = ctx.createLinearGradient(0, 0, 0, CARD_HEIGHT)
-        bgGrad.addColorStop(0, '#0B1220')
-        bgGrad.addColorStop(0.55, '#0F172A')
-        bgGrad.addColorStop(1, '#09101D')
-        ctx.fillStyle = bgGrad
+        // Architectural IEEE Slate Background (#0B1220)
+        ctx.fillStyle = '#0B1220'
         ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
 
-        // Subtle technical drafting grid
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)'
+        // Subtle crisp blueprint grid (low opacity)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.055)'
         ctx.lineWidth = 1
         for (let x = 0; x <= CARD_WIDTH; x += 45) {
           ctx.beginPath()
@@ -121,28 +117,26 @@ export function CompletionCardModal({
           ctx.stroke()
         }
 
-        // Outer gold/emerald blueprint frame
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)'
-        ctx.lineWidth = 3
-        drawRoundedRect(ctx, 44, 44, CARD_WIDTH - 88, CARD_HEIGHT - 88, 32)
-        ctx.stroke()
+        // IEEE Blue top bar & razor-thin architectural hairline frames
+        ctx.fillStyle = '#00629B'
+        ctx.fillRect(48, 48, CARD_WIDTH - 96, 8)
 
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)'
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)'
         ctx.lineWidth = 1.5
-        drawRoundedRect(ctx, 60, 60, CARD_WIDTH - 120, CARD_HEIGHT - 120, 24)
+        drawRoundedRect(ctx, 48, 48, CARD_WIDTH - 96, CARD_HEIGHT - 96, 20)
         ctx.stroke()
 
-        // Top logos inside crisp white rounded plates
+        // Dual Logos in balanced crisp white plate
         const loadedLogos = [ieeeLogo, culturalLogo].filter(
           (img): img is HTMLImageElement => img !== null,
         )
         if (loadedLogos.length > 0) {
           const plateW = loadedLogos.length === 2 ? 430 : 240
-          const plateH = 104
+          const plateH = 98
           const plateX = (CARD_WIDTH - plateW) / 2
           const plateY = 92
           ctx.fillStyle = '#FFFFFF'
-          drawRoundedRect(ctx, plateX, plateY, plateW, plateH, 18)
+          drawRoundedRect(ctx, plateX, plateY, plateW, plateH, 14)
           ctx.fill()
 
           if (loadedLogos.length === 2) {
@@ -164,13 +158,13 @@ export function CompletionCardModal({
                 dh,
               )
             }
-            drawInside(loadedLogos[0], plateX + 20, plateY + 14, 185, 76)
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.45)'
-            ctx.fillRect(plateX + plateW / 2 - 1, plateY + 20, 2, plateH - 40)
-            drawInside(loadedLogos[1], plateX + 225, plateY + 12, 185, 80)
+            drawInside(loadedLogos[0], plateX + 20, plateY + 12, 185, 74)
+            ctx.fillStyle = '#E2E8F0'
+            ctx.fillRect(plateX + plateW / 2 - 1, plateY + 18, 1.5, plateH - 36)
+            drawInside(loadedLogos[1], plateX + 225, plateY + 12, 185, 74)
           } else {
             const img = loadedLogos[0]
-            const scale = Math.min(200 / img.width, 76 / img.height)
+            const scale = Math.min(200 / img.width, 72 / img.height)
             const dw = img.width * scale
             const dh = img.height * scale
             ctx.drawImage(
@@ -183,141 +177,137 @@ export function CompletionCardModal({
           }
         }
 
-        // Mission Complete Tag
+        // Clean IEEE Certification Pill
         ctx.textAlign = 'center'
         ctx.direction = 'ltr'
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)'
-        drawRoundedRect(ctx, CARD_WIDTH / 2 - 180, 236, 360, 44, 22)
+        ctx.fillStyle = 'rgba(0, 98, 155, 0.28)'
+        drawRoundedRect(ctx, CARD_WIDTH / 2 - 190, 224, 380, 42, 21)
         ctx.fill()
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)'
-        ctx.lineWidth = 1.5
+        ctx.strokeStyle = '#38BDF8'
+        ctx.lineWidth = 1
         ctx.stroke()
-        ctx.fillStyle = '#6EE7B7'
-        ctx.font = 'bold 20px ui-monospace, Consolas, monospace'
-        ctx.fillText('MISSION ACCOMPLISHED', CARD_WIDTH / 2, 265)
+        ctx.fillStyle = '#E0F2FE'
+        ctx.font = 'bold 18px ui-monospace, Consolas, monospace'
+        ctx.fillText('IEEE ASMU · MISSION VERIFIED', CARD_WIDTH / 2, 251)
 
-        // Main Title (Persian + Hello World)
+        // Main Persian Title
         ctx.direction = 'rtl'
         ctx.fillStyle = '#F8FAFC'
-        ctx.font = 'bold 54px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('از الکترون تا Hello World', CARD_WIDTH / 2, 350)
+        ctx.font = 'bold 52px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('از الکترون تا Hello World', CARD_WIDTH / 2, 336)
 
-        // Personalized Learner Name
+        // Learner Name
         const displayName = userName.trim() || 'مهندس آینده'
         ctx.direction = 'rtl'
-        ctx.fillStyle = '#FCD34D'
-        ctx.font = 'bold 34px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText(`گواهی تکمیل آزمایشگاه برای: ${displayName}`, CARD_WIDTH / 2, 418)
+        ctx.fillStyle = '#38BDF8'
+        ctx.font = 'bold 32px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText(`گواهی تکمیل آزمایشگاه: ${displayName}`, CARD_WIDTH / 2, 404)
 
-        // CRT Terminal Box showcasing Stage 8 HELLO WORLD
-        ctx.fillStyle = '#050A14'
-        drawRoundedRect(ctx, 130, 466, CARD_WIDTH - 260, 145, 20)
+        // Stage 8 Terminal Box
+        ctx.fillStyle = '#070D18'
+        drawRoundedRect(ctx, 130, 456, CARD_WIDTH - 260, 146, 16)
         ctx.fill()
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.5)'
-        ctx.lineWidth = 2
+        ctx.strokeStyle = '#1E293B'
+        ctx.lineWidth = 1.5
         ctx.stroke()
 
         ctx.direction = 'ltr'
-        ctx.fillStyle = '#94A3B8'
-        ctx.font = 'bold 18px ui-monospace, Consolas, monospace'
-        ctx.fillText('8-BIT CPU CONSOLE OUTPUT (STAGE 08)', CARD_WIDTH / 2, 508)
-        ctx.fillStyle = '#34D399'
-        ctx.font = 'bold 48px ui-monospace, Consolas, monospace'
-        ctx.fillText('> HELLO WORLD_', CARD_WIDTH / 2, 574)
+        ctx.fillStyle = '#64748B'
+        ctx.font = 'bold 17px ui-monospace, Consolas, monospace'
+        ctx.fillText('8-BIT CPU CONSOLE OUTPUT (STAGE 08)', CARD_WIDTH / 2, 498)
+        ctx.fillStyle = '#10B981'
+        ctx.font = 'bold 46px ui-monospace, Consolas, monospace'
+        ctx.fillText('> HELLO WORLD_', CARD_WIDTH / 2, 564)
 
-        // Stats Row (Stages Completed + Code Golf)
+        // Stats Row
         const completedCount = stages.filter((s) =>
           completedStageIds.includes(s.id),
         ).length
 
-        ctx.fillStyle = '#131C2E'
-        drawRoundedRect(ctx, 130, 648, 390, 135, 18)
+        ctx.fillStyle = '#0F172A'
+        drawRoundedRect(ctx, 130, 636, 395, 132, 14)
         ctx.fill()
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)'
+        ctx.strokeStyle = '#1E293B'
         ctx.lineWidth = 1.5
         ctx.stroke()
 
         ctx.direction = 'rtl'
-        ctx.fillStyle = '#CBD5E1'
-        ctx.font = 'bold 22px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('مراحل تکمیل‌شده', 325, 696)
+        ctx.fillStyle = '#94A3B8'
+        ctx.font = 'bold 21px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('مراحل تکمیل‌شده', 327, 684)
         ctx.direction = 'ltr'
         ctx.fillStyle = '#38BDF8'
-        ctx.font = 'bold 44px ui-monospace, Consolas, monospace'
-        ctx.fillText(`${completedCount} / ${stages.length}`, 325, 754)
+        ctx.font = 'bold 42px ui-monospace, Consolas, monospace'
+        ctx.fillText(`${completedCount} / ${stages.length}`, 327, 740)
 
-        ctx.fillStyle = '#131C2E'
-        drawRoundedRect(ctx, 560, 648, 390, 135, 18)
+        ctx.fillStyle = '#0F172A'
+        drawRoundedRect(ctx, 555, 636, 395, 132, 14)
         ctx.fill()
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.4)'
+        ctx.strokeStyle = '#1E293B'
         ctx.lineWidth = 1.5
         ctx.stroke()
 
         ctx.direction = 'rtl'
-        ctx.fillStyle = '#CBD5E1'
-        ctx.font = 'bold 22px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('رکورد گلفِ کد (IEEE)', 755, 696)
+        ctx.fillStyle = '#94A3B8'
+        ctx.font = 'bold 21px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('رکورد گلفِ کد (IEEE)', 752, 684)
         ctx.direction = 'ltr'
-        ctx.fillStyle = '#FBBF24'
-        ctx.font = 'bold 28px ui-monospace, Consolas, monospace'
+        ctx.fillStyle = '#F59E0B'
+        ctx.font = 'bold 26px ui-monospace, Consolas, monospace'
         ctx.fillText(
           codeGolfBest
             ? `${codeGolfBest.instructions} inst / ${codeGolfBest.cycles} cyc`
-            : 'Ready to Golf',
-          755,
-          750,
+            : 'Standard Mode',
+          752,
+          738,
         )
 
-        // Earned Badges Grid (2 columns x 4 rows)
+        // Badges Grid
         ctx.direction = 'rtl'
-        ctx.fillStyle = '#E2E8F0'
-        ctx.font = 'bold 24px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('نشان‌های مهندسی مسیر:', CARD_WIDTH / 2, 836)
+        ctx.fillStyle = '#CBD5E1'
+        ctx.font = 'bold 23px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('نشان‌های مهندسی مسیر:', CARD_WIDTH / 2, 822)
 
         stages.forEach((stage, idx) => {
           const col = idx % 2
           const row = Math.floor(idx / 2)
           const boxW = 395
-          const boxH = 68
+          const boxH = 66
           const x = col === 0 ? 555 : 130
-          const y = 866 + row * 82
+          const y = 852 + row * 80
           const earned = completedStageIds.includes(stage.id)
 
-          ctx.fillStyle = earned
-            ? 'rgba(16, 185, 129, 0.14)'
-            : 'rgba(30, 41, 59, 0.55)'
-          drawRoundedRect(ctx, x, y, boxW, boxH, 14)
+          ctx.fillStyle = earned ? '#0F2522' : '#0F172A'
+          drawRoundedRect(ctx, x, y, boxW, boxH, 12)
           ctx.fill()
-          ctx.strokeStyle = earned
-            ? 'rgba(16, 185, 129, 0.6)'
-            : 'rgba(71, 85, 105, 0.5)'
-          ctx.lineWidth = 1.5
+          ctx.strokeStyle = earned ? '#10B981' : '#1E293B'
+          ctx.lineWidth = 1.25
           ctx.stroke()
 
           ctx.direction = 'rtl'
-          ctx.fillStyle = earned ? '#A7F3D0' : '#94A3B8'
-          ctx.font = 'bold 20px Vazirmatn, Tahoma, sans-serif'
+          ctx.fillStyle = earned ? '#A7F3D0' : '#64748B'
+          ctx.font = 'bold 19px Vazirmatn, Tahoma, sans-serif'
           ctx.fillText(
             `${earned ? '✓' : '○'} ${stage.badgeTitleFa}`,
             x + boxW / 2,
-            y + 42,
+            y + 40,
           )
         })
 
-        // Footer Date & Handle
+        // Footer
         const formattedDate = new Intl.DateTimeFormat('fa-IR', {
           dateStyle: 'long',
         }).format(new Date())
 
         ctx.direction = 'rtl'
         ctx.fillStyle = '#94A3B8'
-        ctx.font = '20px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText(`تاریخ صدور: ${formattedDate}`, CARD_WIDTH / 2, 1236)
+        ctx.font = '19px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText(`تاریخ صدور: ${formattedDate}`, CARD_WIDTH / 2, 1226)
 
         ctx.direction = 'ltr'
-        ctx.fillStyle = '#F59E0B'
-        ctx.font = 'bold 22px ui-monospace, Consolas, monospace'
-        ctx.fillText('@IEEE_ASMU  ·  انجمن علمی IEEE', CARD_WIDTH / 2, 1276)
+        ctx.fillStyle = '#38BDF8'
+        ctx.font = 'bold 20px ui-monospace, Consolas, monospace'
+        ctx.fillText('@IEEE_ASMU  ·  انجمن علمی IEEE', CARD_WIDTH / 2, 1266)
 
         setPreviewDataUrl(canvas.toDataURL('image/png'))
       } finally {
@@ -367,79 +357,81 @@ export function CompletionCardModal({
           onClose()
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-950/80 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto overscroll-contain bg-slate-950/60 p-4 backdrop-blur-xs"
     >
-      <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-[#0F172A] p-5 text-slate-100 shadow-xl sm:p-6">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
-          <h2 className="text-base font-extrabold text-white sm:text-lg">
-            کارت اتمام مأموریت (PNG)
-          </h2>
-          <TactileButton
-            aria-label="بستن پنجره"
-            onClick={onClose}
-            className="rounded-lg border border-slate-700 bg-[#131C2E] px-3 py-1 text-xs font-bold text-slate-300 hover:text-white"
-          >
-            بستن ✕
-          </TactileButton>
-        </div>
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0B1220] shadow-sm">
+        <div aria-hidden="true" className="h-1 w-full bg-[#00629B]" />
+        <div className="p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+            <h2 className="text-base font-extrabold text-[#0B1220] sm:text-lg">
+              کارت اتمام مأموریت (PNG)
+            </h2>
+            <TactileButton
+              aria-label="بستن پنجره"
+              onClick={onClose}
+              className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              بستن ✕
+            </TactileButton>
+          </div>
 
-        {/* Name Personalization */}
-        <div className="mt-4">
-          <label
-            htmlFor={nameInputId}
-            className="mb-1.5 block text-xs font-semibold text-slate-300"
-          >
-            نام یا لقب شما روی کارت (اختیاری — فقط در مرورگر خودتان ذخیره
-            می‌شود):
-          </label>
-          <input
-            id={nameInputId}
-            type="text"
-            maxLength={36}
-            placeholder="مثلاً: سجاد، مهندس برق…"
-            value={userName}
-            onChange={(e) => onChangeUserName(e.target.value)}
-            className="w-full rounded-xl border border-slate-700 bg-[#0B1220] px-3.5 py-2 text-sm text-white placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-emerald-400"
-          />
-        </div>
-
-        {/* Canvas (Hidden full-res) + Crisp Scaled Preview */}
-        <canvas ref={canvasRef} className="hidden" />
-
-        <div className="mt-4 flex justify-center rounded-xl border border-slate-800 bg-[#050A14] p-3">
-          {previewDataUrl ? (
-            <img
-              src={previewDataUrl}
-              alt="پیش‌نمایش کارت اتمام مأموریت از الکترون تا Hello World"
-              width={432}
-              height={540}
-              className="h-auto max-h-[55vh] w-auto rounded-lg object-contain shadow-md"
+          <div className="mt-4">
+            <label
+              htmlFor={nameInputId}
+              className="mb-1.5 block text-xs font-semibold text-[#0B1220]"
+            >
+              نام یا لقب شما روی کارت (اختیاری — ذخیرهٔ محلی):
+            </label>
+            <input
+              id={nameInputId}
+              type="text"
+              maxLength={36}
+              placeholder="مثلاً: سجاد، مهندس برق…"
+              value={userName}
+              onChange={(e) => onChangeUserName(e.target.value)}
+              className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1220] placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#00629B]"
             />
-          ) : (
-            <div className="py-16 text-xs text-slate-400">
-              {rendering ? 'در حال ترسیم کارت…' : 'آماده‌سازی کارت…'}
-            </div>
-          )}
-        </div>
+          </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[11px] leading-5 text-slate-400">
-            ساخته شده به‌صورت ۱۰۰٪ آفلاین روی دستگاه شما (ابعاد{' '}
-            <span dir="ltr" className="font-mono">
-              1080×1350
-            </span>
-            ؛ در آیفون در صورت نیاز تصویر را نگه دارید و Save Image بزنید).
-          </p>
+          <canvas ref={canvasRef} className="hidden" />
 
-          <TactileButton
-            disabled={!previewDataUrl}
-            onClick={handleDownload}
-            className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-40"
-          >
-            دانلود کارت (PNG)
-          </TactileButton>
+          <div className="mt-4 flex justify-center rounded-xl border border-slate-200 bg-[#0B1220] p-3">
+            {previewDataUrl ? (
+              <img
+                src={previewDataUrl}
+                alt="پیش‌نمایش کارت اتمام مأموریت از الکترون تا Hello World"
+                width={432}
+                height={540}
+                className="h-auto max-h-[55vh] w-auto rounded-lg object-contain"
+              />
+            ) : (
+              <div className="py-16 text-xs text-slate-400">
+                {rendering ? 'در حال ترسیم کارت…' : 'آماده‌سازی کارت…'}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs leading-5 text-slate-500">
+              خروجی آفلاین{' '}
+              <span dir="ltr" className="font-mono">
+                1080×1350
+              </span>{' '}
+              (در آیفون در صورت نیاز تصویر را نگه دارید و Save Image بزنید).
+            </p>
+
+            <TactileButton
+              disabled={!previewDataUrl}
+              onClick={handleDownload}
+              className="min-h-11 rounded-lg bg-[#00629B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#004E7C] disabled:opacity-40"
+            >
+              دانلود کارت (PNG)
+            </TactileButton>
+          </div>
         </div>
       </div>
     </div>
   )
 }
+
+export default CompletionCardModal

@@ -82,4 +82,24 @@ describe('Stage 1 — circuit simulation', () => {
     expect(res.status).toBe('burned')
     expect(res.logicLevel).toBe(1)
   })
+
+  it('validates Stage 1 9V starter burn risk and 10-15 mA precision window', () => {
+    const starterBurn = evaluateCircuit({
+      voltageV: 9,
+      resistanceOhm: 100,
+      switchClosed: true,
+    })
+    expect(starterBurn.status).toBe('burned')
+    expect(starterBurn.currentMa).toBeCloseTo(70, 2)
+
+    const precision9v = evaluateCircuit({
+      voltageV: 9,
+      resistanceOhm: 560,
+      switchClosed: true,
+    })
+    expect(precision9v.status).toBe('optimal')
+    expect(precision9v.currentMa).toBeCloseTo(12.5, 2)
+    expect(precision9v.currentMa).toBeGreaterThanOrEqual(10)
+    expect(precision9v.currentMa).toBeLessThanOrEqual(15)
+  })
 })

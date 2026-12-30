@@ -293,6 +293,12 @@ export function verifyCircuitAgainstTarget(
   }
 }
 
+export const NAND_MIN_GATE_BUDGETS: Readonly<Record<'NOT' | 'AND' | 'OR', number>> = {
+  NOT: 1,
+  AND: 2,
+  OR: 3,
+}
+
 export const NAND_NOT_PRESET: GateCircuitGraph = {
   inputs: ['A'],
   nodes: [{ id: 'out', gate: 'NAND', inputs: ['A', 'A'] }],

@@ -403,6 +403,18 @@ ST R0, 2      ; RAM[2] = 12
 OUT R0        ; Send 12 to output port
 HLT`
 
+export const STAGE8_BUGGY_STARTER_SOURCE = `; Stage 8 Puzzle: Fix the subtle pointer bug so RAM prints "HELLO WORLD"
+.data 16, "HELLO WORLD", 0
+LDI R0, 17       ; BUG: Does RAM[17] point to the first letter 'H'?
+LOOP:
+  LDIX R1, [R0]  ; Load ASCII byte at RAM[R0]
+  JZ DONE        ; Stop at null terminator (0)
+  OUT R1         ; Print ASCII character
+  ADDI R0, 1     ; Advance RAM pointer
+  JMP LOOP       ; Repeat for next character
+DONE:
+  HLT`
+
 export const STAGE8_HELLO_WORLD_SOURCE = `; Stage 8 Finale: Print null-terminated "HELLO WORLD" from RAM
 .data 16, "HELLO WORLD", 0
 LDI R0, 16       ; Pointer to string start in RAM
@@ -427,7 +439,7 @@ export const STAGE8_CODE_GOLF_CHALLENGE: CodeGolfChallenge = {
   id: 'ieee-compact',
   targetText: 'IEEE',
   maxInstructions: 7,
-  maxCycles: 25,
+  maxCycles: 24,
   optimalSource: `; Code Golf: Print "IEEE" using a compact RAM loop (7 instructions, 24 cycles)
 .data 24, "IEEE", 0
 LDI R0, 24

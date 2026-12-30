@@ -9,7 +9,8 @@ import { TactileButton } from '../ui/TactileButton.tsx'
 interface Stage2TransistorLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
-  readonly onComplete: () => void
+  readonly onMistake: () => void
+  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
 }
 
 const MODE_TABS: readonly SegmentedTabItem<TransistorMode>[] = [
@@ -20,11 +21,14 @@ const MODE_TABS: readonly SegmentedTabItem<TransistorMode>[] = [
 export function Stage2TransistorLab({
   isCompleted,
   onMission,
+  onMistake: _onMistake,
   onComplete,
 }: Stage2TransistorLabProps) {
   const gateSliderId = useId()
   const [mode, setMode] = useState<TransistorMode>('switch')
-  const [vGateV, setVGateV] = useState(0)
+  const [vGateV, setVGateV] = useState(1.5)
+  const [seenCutoff, setSeenCutoff] = useState(true)
+  const [seenSwitchOn, setSeenSwitchOn] = useState(false)
   const [verifiedInverterHighOut, setVerifiedInverterHighOut] = useState(false)
   const [verifiedInverterLowOut, setVerifiedInverterLowOut] = useState(false)
 
@@ -38,18 +42,40 @@ export function Stage2TransistorLab({
   })
 
   useEffect(() => {
-    if (mode === 'switch' && res.conducting) {
-      onMission('switch-on')
+    if (seenCutoff) onMission('diagnose-cutoff')
+    if (seenSwitchOn) onMission('switch-on')
+    if (verifiedInverterHighOut && verifiedInverterLowOut) {
+      onMission('both-inversions')
     }
-    if (mode === 'inverter') {
-      onMission('inverter-mode')
+    if (
+      seenCutoff &&
+      seenSwitchOn &&
+      verifiedInverterHighOut &&
+      verifiedInverterLowOut &&
+      !isCompleted
+    ) {
+      onComplete({ precisionAchieved: true })
     }
-  }, [mode, res.conducting, onMission])
+  }, [
+    seenCutoff,
+    seenSwitchOn,
+    verifiedInverterHighOut,
+    verifiedInverterLowOut,
+    isCompleted,
+    onMission,
+    onComplete,
+  ])
 
   const handleGateChange = (nextV: number) => {
     setVGateV(nextV)
-    if (mode === 'inverter') {
-      const nextEval = evaluateTransistor({ mode: 'inverter', vGateV: nextV })
+    const nextEval = evaluateTransistor({ mode, vGateV: nextV })
+    if (mode === 'switch') {
+      if (!nextEval.conducting) {
+        setSeenCutoff(true)
+      } else {
+        setSeenSwitchOn(true)
+      }
+    } else {
       if (nextEval.inputLogic === 0 && nextEval.outputLogic === 1) {
         setVerifiedInverterHighOut(true)
       }
@@ -61,8 +87,14 @@ export function Stage2TransistorLab({
 
   const handleModeChange = (nextMode: TransistorMode) => {
     setMode(nextMode)
-    if (nextMode === 'inverter') {
-      const nextEval = evaluateTransistor({ mode: 'inverter', vGateV })
+    const nextEval = evaluateTransistor({ mode: nextMode, vGateV })
+    if (nextMode === 'switch') {
+      if (!nextEval.conducting) {
+        setSeenCutoff(true)
+      } else {
+        setSeenSwitchOn(true)
+      }
+    } else {
       if (nextEval.inputLogic === 0 && nextEval.outputLogic === 1) {
         setVerifiedInverterHighOut(true)
       }
@@ -72,32 +104,20 @@ export function Stage2TransistorLab({
     }
   }
 
-  const bothInverterStatesTested =
-    verifiedInverterHighOut && verifiedInverterLowOut
-
-  useEffect(() => {
-    if (bothInverterStatesTested) {
-      onMission('both-inversions')
-      if (!isCompleted) {
-        onComplete()
-      }
-    }
-  }, [bothInverterStatesTested, isCompleted, onMission, onComplete])
-
   const gateWireColor = res.conducting ? '#10B981' : '#64748B'
-  const outWireColor = res.outputLogic === 1 ? '#22D3EE' : '#475569'
+  const outWireColor = res.outputLogic === 1 ? '#38BDF8' : '#475569'
 
   return (
     <section
       aria-label="آزمایشگاه مرحلهٔ دوم: ترانزیستور MOSFET و معکوس‌گر"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0B1220] text-slate-100 shadow-sm"
     >
       {/* Header & Sliding Segmented Mode Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131C2E] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0F172A] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full bg-cyan-400"
+            className="h-2 w-2 rounded-full bg-[#38BDF8]"
           />
           <h2 className="text-sm font-bold text-white sm:text-base">
             آزمایشگاه کلیدزنی N-MOSFET
@@ -110,14 +130,14 @@ export function Stage2TransistorLab({
             items={MODE_TABS}
             value={mode}
             onChange={handleModeChange}
-            pillClassName={mode === 'switch' ? 'bg-cyan-600' : 'bg-emerald-600'}
+            pillClassName={mode === 'switch' ? 'bg-[#00629B]' : 'bg-emerald-600'}
           />
         </div>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-[1.35fr_1fr] lg:p-6">
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1.35fr_1fr] lg:p-6">
         {/* Interactive Transistor Schematic */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+        <div className="bench-grid flex flex-col justify-between rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
           <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
             <span>
               {mode === 'switch'
@@ -141,7 +161,7 @@ export function Stage2TransistorLab({
               x2="420"
               y2="28"
               stroke="#F59E0B"
-              strokeWidth="4"
+              strokeWidth="2.5"
               strokeLinecap="round"
             />
             <text
@@ -162,7 +182,7 @@ export function Stage2TransistorLab({
               x2="350"
               y2="55"
               stroke="#F59E0B"
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <rect
               x="334"
@@ -170,9 +190,9 @@ export function Stage2TransistorLab({
               width="32"
               height="44"
               rx="6"
-              fill="#1E293B"
+              fill="#0B1220"
               stroke="#F59E0B"
-              strokeWidth="2"
+              strokeWidth="1.75"
             />
             <text
               x="318"
@@ -193,15 +213,15 @@ export function Stage2TransistorLab({
                   x2="350"
                   y2="115"
                   stroke={res.conducting ? '#10B981' : '#64748B'}
-                  strokeWidth="3"
+                  strokeWidth="2"
                 />
                 <circle
                   cx="350"
                   cy="128"
                   r="14"
-                  fill={res.ledLit ? '#34D399' : '#1E293B'}
+                  fill={res.ledLit ? '#34D399' : '#0B1220'}
                   stroke={res.ledLit ? '#10B981' : '#64748B'}
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                 />
                 <text
                   x="318"
@@ -219,7 +239,7 @@ export function Stage2TransistorLab({
                   x2="350"
                   y2="165"
                   stroke={res.conducting ? '#10B981' : '#64748B'}
-                  strokeWidth="3"
+                  strokeWidth="2"
                 />
               </g>
             ) : (
@@ -229,30 +249,30 @@ export function Stage2TransistorLab({
                 x2="350"
                 y2="165"
                 stroke={outWireColor}
-                strokeWidth="3"
+                strokeWidth="2"
               />
             )}
 
             {mode === 'inverter' ? (
               <g>
-                <circle cx="350" cy="130" r="5" fill={outWireColor} />
+                <circle cx="350" cy="130" r="4.5" fill={outWireColor} />
                 <line
                   x1="350"
                   y1="130"
                   x2="475"
                   y2="130"
                   stroke={outWireColor}
-                  strokeWidth="3"
+                  strokeWidth="2"
                 />
                 <rect
                   x="475"
                   y="108"
                   width="98"
                   height="44"
-                  rx="10"
-                  fill="#131C2E"
+                  rx="8"
+                  fill="#0B1220"
                   stroke={outWireColor}
-                  strokeWidth="2"
+                  strokeWidth="1.75"
                 />
                 <text
                   x="524"
@@ -285,7 +305,7 @@ export function Stage2TransistorLab({
               x2="255"
               y2="195"
               stroke={gateWireColor}
-              strokeWidth="4"
+              strokeWidth="2.5"
               strokeLinecap="round"
             />
             <rect
@@ -293,10 +313,10 @@ export function Stage2TransistorLab({
               y="172"
               width="112"
               height="46"
-              rx="10"
-              fill="#131C2E"
+              rx="8"
+              fill="#0B1220"
               stroke={gateWireColor}
-              strokeWidth="2"
+              strokeWidth="1.75"
             />
             <text
               x="98"
@@ -325,9 +345,9 @@ export function Stage2TransistorLab({
               cx="320"
               cy="195"
               r="42"
-              fill="#131C2E"
+              fill="#0B1220"
               stroke={res.conducting ? '#10B981' : '#475569'}
-              strokeWidth="2.5"
+              strokeWidth="2"
             />
             <line
               x1="255"
@@ -335,7 +355,7 @@ export function Stage2TransistorLab({
               x2="294"
               y2="195"
               stroke={gateWireColor}
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="294"
@@ -343,7 +363,7 @@ export function Stage2TransistorLab({
               x2="294"
               y2="215"
               stroke={gateWireColor}
-              strokeWidth="4"
+              strokeWidth="2.5"
             />
 
             {/* Illuminated Conductive Channel */}
@@ -353,8 +373,8 @@ export function Stage2TransistorLab({
               x2="306"
               y2="222"
               stroke={res.conducting ? '#10B981' : '#334155'}
-              strokeWidth={res.conducting ? '6' : '3'}
-              strokeDasharray={res.conducting ? undefined : '6 5'}
+              strokeWidth={res.conducting ? '4' : '2'}
+              strokeDasharray={res.conducting ? undefined : '5 4'}
               className="motion-safe-transition transition-[stroke,stroke-width] duration-150"
             />
 
@@ -364,7 +384,7 @@ export function Stage2TransistorLab({
               x2="350"
               y2="175"
               stroke={res.conducting ? '#10B981' : '#64748B'}
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="350"
@@ -372,7 +392,7 @@ export function Stage2TransistorLab({
               x2="350"
               y2="175"
               stroke={res.conducting ? '#10B981' : '#64748B'}
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="306"
@@ -380,7 +400,7 @@ export function Stage2TransistorLab({
               x2="350"
               y2="215"
               stroke={res.conducting ? '#10B981' : '#64748B'}
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="350"
@@ -388,7 +408,7 @@ export function Stage2TransistorLab({
               x2="350"
               y2="262"
               stroke={res.conducting ? '#10B981' : '#64748B'}
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="326"
@@ -396,7 +416,7 @@ export function Stage2TransistorLab({
               x2="374"
               y2="262"
               stroke="#94A3B8"
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="335"
@@ -404,7 +424,7 @@ export function Stage2TransistorLab({
               x2="365"
               y2="270"
               stroke="#94A3B8"
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <line
               x1="344"
@@ -412,7 +432,7 @@ export function Stage2TransistorLab({
               x2="356"
               y2="278"
               stroke="#94A3B8"
-              strokeWidth="3"
+              strokeWidth="2"
             />
             <text
               x="390"
@@ -428,7 +448,7 @@ export function Stage2TransistorLab({
 
         {/* Controls & Telemetry */}
         <div className="flex flex-col justify-between space-y-4">
-          <div className="space-y-4 rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="space-y-4 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <label
@@ -452,7 +472,7 @@ export function Stage2TransistorLab({
                 step={0.25}
                 value={vGateV}
                 onChange={(e) => handleGateChange(Number(e.target.value))}
-                className="w-full accent-emerald-400"
+                className="h-6 w-full accent-emerald-400"
               />
             </div>
 
@@ -460,10 +480,10 @@ export function Stage2TransistorLab({
               <TactileButton
                 dir="ltr"
                 onClick={() => handleGateChange(0)}
-                className={`flex-1 rounded-xl border px-3 py-2 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 ${
+                className={`min-h-11 flex-1 rounded-lg border px-3 py-2 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   vGateV === 0
                     ? 'border-slate-400 bg-slate-800 text-white'
-                    : 'border-slate-700 bg-[#0B1220] text-slate-300 hover:border-slate-500'
+                    : 'border-[#1E293B] bg-[#0B1220] text-slate-300 hover:border-slate-600'
                 }`}
               >
                 0 V (Logic 0)
@@ -471,10 +491,10 @@ export function Stage2TransistorLab({
               <TactileButton
                 dir="ltr"
                 onClick={() => handleGateChange(5)}
-                className={`flex-1 rounded-xl border px-3 py-2 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                className={`min-h-11 flex-1 rounded-lg border px-3 py-2 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   vGateV === 5
-                    ? 'border-emerald-400 bg-emerald-950 text-emerald-200'
-                    : 'border-slate-700 bg-[#0B1220] text-slate-300 hover:border-slate-500'
+                    ? 'border-emerald-400 bg-emerald-950/70 text-emerald-200'
+                    : 'border-[#1E293B] bg-[#0B1220] text-slate-300 hover:border-slate-600'
                 }`}
               >
                 5 V (Logic 1)
@@ -485,7 +505,7 @@ export function Stage2TransistorLab({
           <div className="grid grid-cols-2 gap-2.5">
             <div
               key={`cond-${res.conducting ? 'on' : 'off'}`}
-              className="animate-value-pop rounded-xl border border-slate-800 bg-[#0B1220] p-3"
+              className="animate-value-pop rounded-xl border border-[#1E293B] bg-[#0F172A] p-3"
             >
               <div className="text-[11px] text-slate-400">وضعیت کانال</div>
               <div className="mt-1 text-xs font-bold text-white">
@@ -494,16 +514,16 @@ export function Stage2TransistorLab({
                   : 'کانال بسته / قطع (OFF)'}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
+            <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-3">
               <div className="text-[11px] text-slate-400">ولتاژ خروجی</div>
               <div
                 dir="ltr"
-                className="mt-1 font-mono text-sm font-bold text-cyan-300 tabular-nums"
+                className="mt-1 font-mono text-sm font-bold text-sky-300 tabular-nums"
               >
                 V_out = {res.outputVoltageV.toFixed(1)} V
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
+            <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-3">
               <div className="text-[11px] text-slate-400">ورودی منطقی</div>
               <div
                 dir="ltr"
@@ -514,7 +534,7 @@ export function Stage2TransistorLab({
             </div>
             <div
               key={`out-${res.outputLogic}`}
-              className="animate-value-pop rounded-xl border border-slate-800 bg-[#0B1220] p-3"
+              className="animate-value-pop rounded-xl border border-[#1E293B] bg-[#0F172A] p-3"
             >
               <div className="text-[11px] text-slate-400">خروجی منطقی</div>
               <div
@@ -526,12 +546,12 @@ export function Stage2TransistorLab({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="text-xs font-bold text-slate-200">
               آزمون جدول درستی معکوس‌گر (Inverter):
             </div>
             <ul className="mt-2.5 space-y-1.5 text-xs">
-              <li className="flex items-center justify-between rounded-lg bg-[#0B1220] px-3 py-2">
+              <li className="flex items-center justify-between rounded-lg border border-[#1E293B] bg-[#0B1220] px-3 py-2">
                 <span dir="ltr" className="font-mono text-slate-200">
                   IN = 0 → OUT = 1
                 </span>
@@ -545,7 +565,7 @@ export function Stage2TransistorLab({
                   {verifiedInverterHighOut ? '✓ تأیید شد' : 'در انتظار'}
                 </span>
               </li>
-              <li className="flex items-center justify-between rounded-lg bg-[#0B1220] px-3 py-2">
+              <li className="flex items-center justify-between rounded-lg border border-[#1E293B] bg-[#0B1220] px-3 py-2">
                 <span dir="ltr" className="font-mono text-slate-200">
                   IN = 1 → OUT = 0
                 </span>

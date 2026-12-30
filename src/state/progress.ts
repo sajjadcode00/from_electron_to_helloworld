@@ -3,34 +3,75 @@ export interface CodeGolfRecord {
   readonly cycles: number
 }
 
+export interface StageCompletionRecord {
+  readonly stageOrder: number
+  readonly score: number
+  readonly elapsedSeconds: number
+  readonly hintsUsed: number
+  readonly mistakes: number
+  readonly precisionBonus: boolean
+  readonly completedAtMs: number
+}
+
 export interface PersistedProgress {
   readonly version: 1
   readonly completedStageIds: readonly string[]
   readonly activeStageId: string | null
-  readonly soundEnabled: boolean
   readonly missionsByStage: Readonly<Record<string, readonly string[]>>
+  readonly stageRecords: Readonly<Record<string, StageCompletionRecord>>
   readonly codeGolfBest: CodeGolfRecord | null
   readonly cardUserName: string
 }
 
-const STORAGE_KEY = 'electron-to-hello-world:progress:v1'
+const SOUND_KEY = 'ethw:sound:v1'
+const GUEST_KEY = 'ethw:progress:guest:v1'
+
+function progressKeyForUser(userId: string | null): string {
+  if (!userId || userId === 'guest') {
+    return GUEST_KEY
+  }
+  return `ethw:progress:user:${userId}:v1`
+}
 
 const DEFAULT_PROGRESS: PersistedProgress = {
   version: 1,
   completedStageIds: [],
   activeStageId: null,
-  soundEnabled: true,
   missionsByStage: {},
+  stageRecords: {},
   codeGolfBest: null,
   cardUserName: '',
 }
 
-export function loadProgress(): PersistedProgress {
+export function loadSoundPreference(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return true
+    }
+    const raw = window.localStorage.getItem(SOUND_KEY)
+    return raw === null ? true : raw === 'true'
+  } catch {
+    return true
+  }
+}
+
+export function saveSoundPreference(enabled: boolean): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return
+    }
+    window.localStorage.setItem(SOUND_KEY, enabled ? 'true' : 'false')
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function loadProgressForUser(userId: string | null): PersistedProgress {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
       return DEFAULT_PROGRESS
     }
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(progressKeyForUser(userId))
     if (!raw) {
       return DEFAULT_PROGRESS
     }
@@ -41,11 +82,12 @@ export function loadProgress(): PersistedProgress {
     const record = parsed as {
       completedStageIds?: unknown
       activeStageId?: unknown
-      soundEnabled?: unknown
       missionsByStage?: unknown
+      stageRecords?: unknown
       codeGolfBest?: unknown
       cardUserName?: unknown
     }
+
     const completedStageIds = Array.isArray(record.completedStageIds)
       ? Array.from(
           new Set(
@@ -69,6 +111,37 @@ export function loadProgress(): PersistedProgress {
           missionsByStage[stageId] = Array.from(
             new Set(list.filter((m): m is string => typeof m === 'string')),
           )
+        }
+      }
+    }
+
+    const stageRecords: Record<string, StageCompletionRecord> = {}
+    if (
+      typeof record.stageRecords === 'object' &&
+      record.stageRecords !== null &&
+      !Array.isArray(record.stageRecords)
+    ) {
+      for (const [stageId, entry] of Object.entries(
+        record.stageRecords as Record<string, unknown>,
+      )) {
+        if (typeof entry === 'object' && entry !== null) {
+          const r = entry as Partial<StageCompletionRecord>
+          if (
+            typeof r.stageOrder === 'number' &&
+            typeof r.score === 'number' &&
+            typeof r.elapsedSeconds === 'number'
+          ) {
+            stageRecords[stageId] = {
+              stageOrder: r.stageOrder,
+              score: r.score,
+              elapsedSeconds: r.elapsedSeconds,
+              hintsUsed: typeof r.hintsUsed === 'number' ? r.hintsUsed : 0,
+              mistakes: typeof r.mistakes === 'number' ? r.mistakes : 0,
+              precisionBonus: Boolean(r.precisionBonus),
+              completedAtMs:
+                typeof r.completedAtMs === 'number' ? r.completedAtMs : 0,
+            }
+          }
         }
       }
     }
@@ -101,9 +174,8 @@ export function loadProgress(): PersistedProgress {
       completedStageIds,
       activeStageId:
         typeof record.activeStageId === 'string' ? record.activeStageId : null,
-      soundEnabled:
-        typeof record.soundEnabled === 'boolean' ? record.soundEnabled : true,
       missionsByStage,
+      stageRecords,
       codeGolfBest,
       cardUserName:
         typeof record.cardUserName === 'string' ? record.cardUserName : '',
@@ -113,45 +185,79 @@ export function loadProgress(): PersistedProgress {
   }
 }
 
-export function saveProgress(progress: PersistedProgress): void {
+export function saveProgressForUser(
+  userId: string | null,
+  progress: PersistedProgress,
+): void {
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
       return
     }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress))
+    window.localStorage.setItem(
+      progressKeyForUser(userId),
+      JSON.stringify(progress),
+    )
   } catch {
-    // Ignore storage quota or private-mode restrictions in static client runtime.
+    // Ignore storage quota or private-mode restrictions.
   }
 }
 
-export function resetProgressStorage(): PersistedProgress {
-  const current = loadProgress()
+export function resetProgressForUser(userId: string | null): PersistedProgress {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(STORAGE_KEY)
+      window.localStorage.removeItem(progressKeyForUser(userId))
     }
   } catch {
     // Ignore storage errors.
   }
-  const next: PersistedProgress = {
-    ...DEFAULT_PROGRESS,
-    soundEnabled: current.soundEnabled,
-  }
-  saveProgress(next)
-  return next
+  saveProgressForUser(userId, DEFAULT_PROGRESS)
+  return DEFAULT_PROGRESS
 }
 
-export function markStageCompletedInProgress(
-  prev: PersistedProgress,
-  stageId: string,
-): PersistedProgress {
-  if (prev.completedStageIds.includes(stageId)) {
-    return prev
+export function mergeGuestStage1IntoUser(userId: string): PersistedProgress {
+  const guest = loadProgressForUser('guest')
+  const user = loadProgressForUser(userId)
+
+  const guestHasStage1 = guest.completedStageIds.includes('stage-01')
+  if (!guestHasStage1 && (guest.missionsByStage['stage-01']?.length ?? 0) === 0) {
+    return user
   }
-  return {
-    ...prev,
-    completedStageIds: [...prev.completedStageIds, stageId],
+
+  const nextCompleted = guestHasStage1
+    ? Array.from(new Set([...user.completedStageIds, 'stage-01']))
+    : user.completedStageIds
+
+  const guestMissions = guest.missionsByStage['stage-01'] ?? []
+  const userMissions = user.missionsByStage['stage-01'] ?? []
+  const mergedMissions = Array.from(new Set([...userMissions, ...guestMissions]))
+
+  const guestRec = guest.stageRecords['stage-01']
+  const userRec = user.stageRecords['stage-01']
+  let nextStage1Rec = userRec
+  if (
+    guestRec &&
+    (!userRec ||
+      guestRec.score > userRec.score ||
+      (guestRec.score === userRec.score &&
+        guestRec.elapsedSeconds < userRec.elapsedSeconds))
+  ) {
+    nextStage1Rec = guestRec
   }
+
+  const merged: PersistedProgress = {
+    ...user,
+    completedStageIds: nextCompleted,
+    missionsByStage: {
+      ...user.missionsByStage,
+      'stage-01': mergedMissions,
+    },
+    stageRecords: nextStage1Rec
+      ? { ...user.stageRecords, 'stage-01': nextStage1Rec }
+      : user.stageRecords,
+  }
+
+  saveProgressForUser(userId, merged)
+  return merged
 }
 
 export function markMissionCompletedInProgress(
@@ -172,6 +278,31 @@ export function markMissionCompletedInProgress(
   }
 }
 
+export function recordStageCompletionInProgress(
+  prev: PersistedProgress,
+  stageId: string,
+  record: StageCompletionRecord,
+): PersistedProgress {
+  const nextCompleted = prev.completedStageIds.includes(stageId)
+    ? prev.completedStageIds
+    : [...prev.completedStageIds, stageId]
+
+  const existing = prev.stageRecords[stageId]
+  const isBetter =
+    !existing ||
+    record.score > existing.score ||
+    (record.score === existing.score &&
+      record.elapsedSeconds < existing.elapsedSeconds)
+
+  return {
+    ...prev,
+    completedStageIds: nextCompleted,
+    stageRecords: isBetter
+      ? { ...prev.stageRecords, [stageId]: record }
+      : prev.stageRecords,
+  }
+}
+
 export function updateBestCodeGolfInProgress(
   prev: PersistedProgress,
   candidate: CodeGolfRecord,
@@ -188,5 +319,18 @@ export function updateBestCodeGolfInProgress(
   return {
     ...prev,
     codeGolfBest: candidate,
+  }
+}
+
+export function computeProgressTotals(progress: PersistedProgress): {
+  readonly totalScore: number
+  readonly totalTimeSeconds: number
+  readonly completedCount: number
+} {
+  const records = Object.values(progress.stageRecords)
+  return {
+    totalScore: records.reduce((sum, r) => sum + r.score, 0),
+    totalTimeSeconds: records.reduce((sum, r) => sum + r.elapsedSeconds, 0),
+    completedCount: progress.completedStageIds.length,
   }
 }

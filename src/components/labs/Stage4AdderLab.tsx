@@ -13,7 +13,8 @@ type AdderTab = 'half' | 'full' | 'ripple4'
 interface Stage4AdderLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
-  readonly onComplete: () => void
+  readonly onMistake: () => void
+  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
 }
 
 const ADDER_TABS: readonly SegmentedTabItem<AdderTab>[] = [
@@ -33,6 +34,7 @@ function toggleBitIn4Bit(value: number, bitIndex: 0 | 1 | 2 | 3): number {
 export function Stage4AdderLab({
   isCompleted,
   onMission,
+  onMistake: _onMistake,
   onComplete,
 }: Stage4AdderLabProps) {
   const [tab, setTab] = useState<AdderTab>('half')
@@ -45,30 +47,47 @@ export function Stage4AdderLab({
   const [b4, setB4] = useState(3)
   const [cin4, setCin4] = useState<Bit>(0)
 
+  const [seenHalfCarry, setSeenHalfCarry] = useState(false)
+  const [seenFull111, setSeenFull111] = useState(false)
+
   const halfRes = halfAdder(bitA, bitB)
   const fullRes = fullAdder(bitA, bitB, bitCin)
   const rippleRes = rippleCarryAdder4Bit(a4, b4, cin4)
 
+  const targetPuzzleMet =
+    tab === 'ripple4' && rippleRes.sum === 2 && rippleRes.cout === 1
+
+  const checkSingleBitMissions = (
+    nextTab: AdderTab,
+    nextA: Bit,
+    nextB: Bit,
+    nextCin: Bit,
+  ) => {
+    if (nextTab === 'half' && halfAdder(nextA, nextB).carry === 1) {
+      setSeenHalfCarry(true)
+    }
+    if (nextTab === 'full' && nextA === 1 && nextB === 1 && nextCin === 1) {
+      setSeenFull111(true)
+    }
+  }
+
   useEffect(() => {
-    if (tab === 'half' && halfRes.carry === 1) {
+    if (seenHalfCarry) {
       onMission('half-carry')
     }
-    if (tab === 'full' && bitA === 1 && bitB === 1 && bitCin === 1) {
+    if (seenFull111) {
       onMission('full-111')
     }
-    if (tab === 'ripple4' && rippleRes.unsignedOverflow) {
-      onMission('ripple-cout')
-      if (!isCompleted) {
-        onComplete()
-      }
+    if (targetPuzzleMet) {
+      onMission('ripple-target-18')
+    }
+    if (seenHalfCarry && seenFull111 && targetPuzzleMet && !isCompleted) {
+      onComplete({ precisionAchieved: true })
     }
   }, [
-    tab,
-    halfRes.carry,
-    bitA,
-    bitB,
-    bitCin,
-    rippleRes.unsignedOverflow,
+    targetPuzzleMet,
+    seenHalfCarry,
+    seenFull111,
     isCompleted,
     onMission,
     onComplete,
@@ -79,14 +98,14 @@ export function Stage4AdderLab({
   return (
     <section
       aria-label="آزمایشگاه مرحلهٔ چهارم: جمع‌کننده‌های دودویی"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0B1220] text-slate-100 shadow-sm"
     >
       {/* Header & Sliding Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131C2E] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0F172A] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full bg-amber-400"
+            className="h-2 w-2 rounded-full bg-amber-400"
           />
           <h2 className="text-sm font-bold text-white sm:text-base">
             آزمایشگاه جمع دودویی و Carry
@@ -98,15 +117,18 @@ export function Stage4AdderLab({
             ariaLabel="بخش‌های جمع‌کننده"
             items={ADDER_TABS}
             value={tab}
-            onChange={setTab}
-            pillClassName={tab === 'ripple4' ? 'bg-emerald-600' : 'bg-cyan-600'}
+            onChange={(nextTab) => {
+              setTab(nextTab)
+              checkSingleBitMissions(nextTab, bitA, bitB, bitCin)
+            }}
+            pillClassName={tab === 'ripple4' ? 'bg-emerald-600' : 'bg-[#00629B]'}
           />
         </div>
       </div>
 
       {tab !== 'ripple4' ? (
-        <div className="grid gap-6 p-5 lg:grid-cols-[1.2fr_1fr] lg:p-6">
-          <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+        <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1.2fr_1fr] lg:p-6">
+          <div className="bench-grid rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <svg
               viewBox="0 0 560 240"
               className="h-auto w-full select-none"
@@ -123,7 +145,7 @@ export function Stage4AdderLab({
                 x2="210"
                 y2="70"
                 stroke={bitA === 1 ? '#10B981' : '#475569'}
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
               <text
                 x="45"
@@ -143,7 +165,7 @@ export function Stage4AdderLab({
                 x2="210"
                 y2="130"
                 stroke={bitB === 1 ? '#10B981' : '#475569'}
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
               <text
                 x="45"
@@ -165,7 +187,7 @@ export function Stage4AdderLab({
                     x2="210"
                     y2="190"
                     stroke={bitCin === 1 ? '#F59E0B' : '#475569'}
-                    strokeWidth="3.5"
+                    strokeWidth="2.25"
                   />
                   <text
                     x="45"
@@ -186,10 +208,10 @@ export function Stage4AdderLab({
                 y="45"
                 width="170"
                 height={tab === 'full' ? 165 : 120}
-                rx="14"
-                fill="#131C2E"
+                rx="10"
+                fill="#0B1220"
                 stroke="#38BDF8"
-                strokeWidth="2.5"
+                strokeWidth="1.75"
               />
               <text
                 x="295"
@@ -225,7 +247,7 @@ export function Stage4AdderLab({
                     ? '#10B981'
                     : '#475569'
                 }
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
               <text
                 x="512"
@@ -249,7 +271,7 @@ export function Stage4AdderLab({
                     ? '#F59E0B'
                     : '#475569'
                 }
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
               <text
                 x="512"
@@ -266,7 +288,7 @@ export function Stage4AdderLab({
             </svg>
           </div>
 
-          <div className="space-y-4 rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="space-y-4 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="text-xs font-bold text-slate-200">
               کلیدهای ۱ بیتی را بزنید:
             </div>
@@ -274,11 +296,15 @@ export function Stage4AdderLab({
               <TactileButton
                 key={`a-${bitA}`}
                 dir="ltr"
-                onClick={() => setBitA((p) => (p === 1 ? 0 : 1))}
-                className={`animate-value-pop flex-1 rounded-xl border px-3 py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                onClick={() => {
+                  const nextA: Bit = bitA === 1 ? 0 : 1
+                  setBitA(nextA)
+                  checkSingleBitMissions(tab, nextA, bitB, bitCin)
+                }}
+                className={`animate-value-pop min-h-11 flex-1 rounded-lg border px-3 py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   bitA === 1
-                    ? 'border-emerald-400 bg-emerald-950 text-emerald-200'
-                    : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                    ? 'border-emerald-400 bg-emerald-950/70 text-emerald-200'
+                    : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                 }`}
               >
                 A = {bitA}
@@ -286,11 +312,15 @@ export function Stage4AdderLab({
               <TactileButton
                 key={`b-${bitB}`}
                 dir="ltr"
-                onClick={() => setBitB((p) => (p === 1 ? 0 : 1))}
-                className={`animate-value-pop flex-1 rounded-xl border px-3 py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                onClick={() => {
+                  const nextB: Bit = bitB === 1 ? 0 : 1
+                  setBitB(nextB)
+                  checkSingleBitMissions(tab, bitA, nextB, bitCin)
+                }}
+                className={`animate-value-pop min-h-11 flex-1 rounded-lg border px-3 py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   bitB === 1
-                    ? 'border-emerald-400 bg-emerald-950 text-emerald-200'
-                    : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                    ? 'border-emerald-400 bg-emerald-950/70 text-emerald-200'
+                    : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                 }`}
               >
                 B = {bitB}
@@ -299,11 +329,15 @@ export function Stage4AdderLab({
                 <TactileButton
                   key={`cin-${bitCin}`}
                   dir="ltr"
-                  onClick={() => setBitCin((p) => (p === 1 ? 0 : 1))}
-                  className={`animate-value-pop flex-1 rounded-xl border px-3 py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+                  onClick={() => {
+                    const nextCin: Bit = bitCin === 1 ? 0 : 1
+                    setBitCin(nextCin)
+                    checkSingleBitMissions(tab, bitA, bitB, nextCin)
+                  }}
+                  className={`animate-value-pop min-h-11 flex-1 rounded-lg border px-3 py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                     bitCin === 1
-                      ? 'border-amber-400 bg-amber-950 text-amber-200'
-                      : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                      ? 'border-amber-400 bg-amber-950/60 text-amber-200'
+                      : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                   }`}
                 >
                   Cin = {bitCin}
@@ -311,7 +345,7 @@ export function Stage4AdderLab({
               ) : null}
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4 text-center">
+            <div className="rounded-xl border border-[#1E293B] bg-[#0B1220] p-4 text-center">
               <div className="text-xs text-slate-400">معادلهٔ دودویی فعلی</div>
               <div
                 dir="ltr"
@@ -328,7 +362,7 @@ export function Stage4AdderLab({
                 onClick={() =>
                   setTab(tab === 'half' ? 'full' : 'ripple4')
                 }
-                className="rounded-xl border border-cyan-500/40 bg-cyan-950/50 px-3.5 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-950"
+                className="min-h-11 rounded-lg border border-[#38BDF8]/40 bg-[#00629B]/30 px-4 py-2 text-xs font-bold text-sky-200 hover:bg-[#00629B]/50"
               >
                 {tab === 'half'
                   ? 'مرحلهٔ بعد: تمام‌جمع‌کننده'
@@ -338,9 +372,12 @@ export function Stage4AdderLab({
           </div>
         </div>
       ) : (
-        <div className="space-y-5 p-5 lg:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+        <div className="space-y-4 p-4 sm:p-5 lg:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 text-xs font-bold text-amber-200">
+                پازل هدف: Sum = 0010 (2) و Cout = 1 (مجموع ۱۸)
+              </span>
               <TactileButton
                 dir="ltr"
                 onClick={() => {
@@ -348,28 +385,17 @@ export function Stage4AdderLab({
                   setB4(3)
                   setCin4(0)
                 }}
-                className="rounded-lg border border-slate-600 bg-[#0B1220] px-3 py-1.5 font-mono text-xs font-semibold text-slate-200 hover:border-cyan-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+                className="min-h-11 rounded-lg border border-slate-700 bg-[#0B1220] px-3 py-2 font-mono text-xs font-semibold text-slate-200 hover:border-[#38BDF8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
               >
-                5 + 3 = 8
-              </TactileButton>
-              <TactileButton
-                dir="ltr"
-                onClick={() => {
-                  setA4(15)
-                  setB4(1)
-                  setCin4(0)
-                }}
-                className="rounded-lg border border-amber-500/60 bg-amber-950/50 px-3 py-1.5 font-mono text-xs font-bold text-amber-200 hover:bg-amber-950/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
-              >
-                15 + 1 = 0 (Cout=1)
+                Reset (5 + 3)
               </TactileButton>
               <TactileButton
                 dir="ltr"
                 onClick={() => setCin4((p) => (p === 1 ? 0 : 1))}
-                className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+                className={`min-h-11 rounded-lg border px-3 py-2 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   cin4 === 1
-                    ? 'border-amber-400 bg-amber-950 text-amber-200'
-                    : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                    ? 'border-amber-400 bg-amber-950/60 text-amber-200'
+                    : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                 }`}
               >
                 Cin = {cin4}
@@ -398,7 +424,7 @@ export function Stage4AdderLab({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-amber-500/50 bg-amber-950/40 px-4 py-2.5 text-xs font-semibold text-amber-200"
+              className="rounded-xl border border-amber-500/40 bg-amber-950/35 px-4 py-2.5 text-xs font-semibold text-amber-200"
             >
               موج Carry به سرریز ۴ بیتی رسید!{' '}
               <span dir="ltr" className="font-mono">
@@ -412,7 +438,7 @@ export function Stage4AdderLab({
             </div>
           ) : null}
 
-          <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+          <div className="bench-grid rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
               <span>
                 روی بیت‌های A و B بزنید تا موج Carry از راست (Bit 0) به چپ (Bit
@@ -427,7 +453,7 @@ export function Stage4AdderLab({
               {msbFirstStages.map((stage) => (
                 <div
                   key={stage.bitIndex}
-                  className="flex flex-col items-center rounded-xl border border-slate-800 bg-[#131C2E] p-3 font-mono tabular-nums"
+                  className="flex flex-col items-center rounded-xl border border-[#1E293B] bg-[#0B1220] p-3 font-mono tabular-nums"
                 >
                   <div className="text-[11px] font-semibold text-slate-400">
                     Bit {stage.bitIndex}
@@ -439,10 +465,10 @@ export function Stage4AdderLab({
                       onClick={() =>
                         setA4((prev) => toggleBitIn4Bit(prev, stage.bitIndex))
                       }
-                      className={`flex-1 rounded-lg border py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                      className={`min-h-11 flex-1 rounded-lg border py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                         stage.a === 1
-                          ? 'border-emerald-400 bg-emerald-950 text-emerald-200'
-                          : 'border-slate-700 bg-[#0B1220] text-slate-400'
+                          ? 'border-emerald-400 bg-emerald-950/70 text-emerald-200'
+                          : 'border-[#1E293B] bg-[#0F172A] text-slate-400'
                       }`}
                     >
                       A{stage.bitIndex}:{stage.a}
@@ -452,10 +478,10 @@ export function Stage4AdderLab({
                       onClick={() =>
                         setB4((prev) => toggleBitIn4Bit(prev, stage.bitIndex))
                       }
-                      className={`flex-1 rounded-lg border py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
+                      className={`min-h-11 flex-1 rounded-lg border py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                         stage.b === 1
-                          ? 'border-cyan-400 bg-cyan-950 text-cyan-200'
-                          : 'border-slate-700 bg-[#0B1220] text-slate-400'
+                          ? 'border-[#38BDF8] bg-[#00629B]/40 text-sky-200'
+                          : 'border-[#1E293B] bg-[#0F172A] text-slate-400'
                       }`}
                     >
                       B{stage.bitIndex}:{stage.b}
@@ -466,8 +492,8 @@ export function Stage4AdderLab({
                     style={{ transitionDelay: `${stage.bitIndex * 90}ms` }}
                     className={`motion-safe-transition mt-3 w-full rounded-lg border px-2 py-2.5 text-center transition-colors duration-200 ${
                       stage.cout === 1
-                        ? 'border-amber-400/80 bg-amber-950/30'
-                        : 'border-slate-700 bg-[#0B1220]'
+                        ? 'border-amber-400/70 bg-amber-950/30'
+                        : 'border-[#1E293B] bg-[#0F172A]'
                     }`}
                   >
                     <div className="text-[11px] text-slate-400">
@@ -499,8 +525,8 @@ export function Stage4AdderLab({
                     style={{ transitionDelay: `${stage.bitIndex * 90}ms` }}
                     className={`motion-safe-transition mt-2.5 w-full rounded-lg border py-1.5 text-center text-sm font-bold transition-colors duration-200 ${
                       stage.sum === 1
-                        ? 'border-emerald-500/60 bg-emerald-950/60 text-emerald-300'
-                        : 'border-slate-800 bg-[#0B1220] text-slate-400'
+                        ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-300'
+                        : 'border-[#1E293B] bg-[#0F172A] text-slate-400'
                     }`}
                   >
                     S{stage.bitIndex} = {stage.sum}

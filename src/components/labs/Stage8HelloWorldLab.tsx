@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { assemble, type AssemblerError } from '../../engine/assembler.ts'
 import {
+  STAGE8_BUGGY_STARTER_SOURCE,
   STAGE8_CODE_GOLF_CHALLENGE,
-  STAGE8_HELLO_WORLD_SOURCE,
   createCpuState,
   stepCpu,
   type CpuState,
@@ -20,7 +20,11 @@ interface Stage8HelloWorldLabProps {
   readonly isCompleted: boolean
   readonly codeGolfBest: CodeGolfRecord | null
   readonly onMission: (missionId: string) => void
-  readonly onComplete: () => void
+  readonly onMistake: () => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly codeGolfBonus?: boolean
+  }) => void
   readonly onRecordCodeGolf: (record: CodeGolfRecord) => void
   readonly onOpenCompletionCard: () => void
 }
@@ -30,7 +34,7 @@ const STAGE8_TABS: readonly SegmentedTabItem<Stage8Mode>[] = [
   { id: 'golf', label: 'چالش گلفِ کد (Code Golf)' },
 ]
 
-const GOLF_STARTER_SOURCE = `; چالش Code Golf: عبارت "IEEE" را در حداکثر ۷ دستور و ۲۵ سیکل چاپ کنید!
+const GOLF_STARTER_SOURCE = `; چالش Code Golf: عبارت "IEEE" را در حداکثر ۷ دستور و ۲۴ سیکل چاپ کنید!
 .data 24, "IEEE", 0
 LDI R0, 24
 LOOP:
@@ -67,19 +71,20 @@ export function Stage8HelloWorldLab({
   isCompleted,
   codeGolfBest,
   onMission,
+  onMistake,
   onComplete,
   onRecordCodeGolf,
   onOpenCompletionCard,
 }: Stage8HelloWorldLabProps) {
   const [mode, setMode] = useState<Stage8Mode>('hello')
-  const [helloSource, setHelloSource] = useState(STAGE8_HELLO_WORLD_SOURCE)
+  const [helloSource, setHelloSource] = useState(STAGE8_BUGGY_STARTER_SOURCE)
   const [golfSource, setGolfSource] = useState(GOLF_STARTER_SOURCE)
   const [customBanner, setCustomBanner] = useState('HELLO WORLD')
 
   const activeSource = mode === 'hello' ? helloSource : golfSource
 
   const [cpuState, setCpuState] = useState<CpuState>(() => {
-    const built = buildCpuFromSource(STAGE8_HELLO_WORLD_SOURCE)
+    const built = buildCpuFromSource(STAGE8_BUGGY_STARTER_SOURCE)
     if (!built.state) {
       throw new Error('Failed to assemble Stage 8 preset.')
     }
@@ -105,6 +110,7 @@ export function Stage8HelloWorldLab({
     const res = buildCpuFromSource(sourceToLoad)
     if (!res.ok || !res.state) {
       setAsmErrors(res.errors)
+      onMistake()
       return false
     }
     setAsmErrors([])
@@ -190,6 +196,7 @@ export function Stage8HelloWorldLab({
       if (cpuState.cycles >= MAX_RUN_CYCLES) {
         setRunning(false)
         setMaxCyclesHit(true)
+        onMistake()
         return
       }
       const { nextState, trace } = stepCpu(cpuState)
@@ -200,12 +207,13 @@ export function Stage8HelloWorldLab({
       } else if (nextState.cycles >= MAX_RUN_CYCLES) {
         setRunning(false)
         setMaxCyclesHit(true)
+        onMistake()
       }
       playStepTick()
     }, 60)
 
     return () => window.clearTimeout(timer)
-  }, [running, cpuState])
+  }, [running, cpuState, onMistake])
 
   useEffect(() => {
     if (cpuState.cycles > 0) {
@@ -218,7 +226,10 @@ export function Stage8HelloWorldLab({
     ) {
       onMission('print-hello-world')
       if (!isCompleted) {
-        onComplete()
+        onComplete({
+          precisionAchieved: true,
+          codeGolfBonus: codeGolfBest !== null,
+        })
       }
     }
     if (golfPassedNow) {
@@ -227,6 +238,12 @@ export function Stage8HelloWorldLab({
         instructions: cpuState.instructions.length,
         cycles: cpuState.cycles,
       })
+      if (isCompleted) {
+        onComplete({
+          precisionAchieved: true,
+          codeGolfBonus: true,
+        })
+      }
     }
   }, [
     mode,
@@ -235,6 +252,7 @@ export function Stage8HelloWorldLab({
     cpuState.outputText,
     cpuState.instructions.length,
     golfPassedNow,
+    codeGolfBest,
     isCompleted,
     onMission,
     onComplete,
@@ -246,14 +264,14 @@ export function Stage8HelloWorldLab({
   return (
     <section
       aria-label="آزمایشگاه مرحلهٔ هشتم: اسمبلی و چاپ HELLO WORLD"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0B1220] text-slate-100 shadow-sm"
     >
       {/* Header & Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131C2E] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0F172A] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full bg-emerald-400"
+            className="h-2 w-2 rounded-full bg-emerald-400"
           />
           <h2 className="text-sm font-bold text-white sm:text-base">
             آزمایشگاه نهایی اسمبلی و خروجی متنی
@@ -266,30 +284,30 @@ export function Stage8HelloWorldLab({
             items={STAGE8_TABS}
             value={mode}
             onChange={handleModeSwitch}
-            pillClassName={mode === 'golf' ? 'bg-amber-600' : 'bg-emerald-600'}
+            pillClassName={mode === 'golf' ? 'bg-amber-600' : 'bg-[#00629B]'}
           />
         </div>
       </div>
 
       {/* Controls & Unlock Card Button */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0B1220] px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#0B1220] px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <TactileButton
             onClick={() => assembleAndLoad(activeSource)}
-            className="rounded-xl border border-cyan-500/50 bg-cyan-950/60 px-3.5 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-950"
+            className="min-h-11 rounded-lg border border-[#38BDF8]/40 bg-[#00629B]/35 px-3.5 py-2 text-xs font-bold text-sky-200 hover:bg-[#00629B]/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
           >
             اسمبل کردن (Assemble)
           </TactileButton>
           <TactileButton
             disabled={running || cpuState.halted}
             onClick={handleStep}
-            className="rounded-xl bg-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40"
+            className="min-h-11 rounded-lg bg-[#00629B] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#004E7C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:opacity-40"
           >
             قدم بعدی (Step)
           </TactileButton>
           <TactileButton
             onClick={handleToggleRun}
-            className={`rounded-xl px-4 py-2 text-xs font-bold text-white ${
+            className={`min-h-11 rounded-lg px-4 py-2 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
               running
                 ? 'bg-amber-600 hover:bg-amber-500'
                 : 'bg-emerald-600 hover:bg-emerald-500'
@@ -301,14 +319,14 @@ export function Stage8HelloWorldLab({
             onClick={() => {
               if (mode === 'hello') {
                 setCustomBanner('HELLO WORLD')
-                setHelloSource(STAGE8_HELLO_WORLD_SOURCE)
-                assembleAndLoad(STAGE8_HELLO_WORLD_SOURCE)
+                setHelloSource(STAGE8_BUGGY_STARTER_SOURCE)
+                assembleAndLoad(STAGE8_BUGGY_STARTER_SOURCE)
               } else {
                 setGolfSource(GOLF_STARTER_SOURCE)
                 assembleAndLoad(GOLF_STARTER_SOURCE)
               }
             }}
-            className="rounded-xl border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:border-slate-500"
+            className="min-h-11 rounded-lg border border-[#1E293B] bg-[#0F172A] px-3 py-2 text-xs text-slate-300 hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
           >
             بازگردانی کد پیش‌فرض
           </TactileButton>
@@ -317,17 +335,17 @@ export function Stage8HelloWorldLab({
         {isCompleted ? (
           <TactileButton
             onClick={onOpenCompletionCard}
-            className="animate-cta-glow rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+            className="min-h-11 rounded-lg bg-[#00629B] px-4 py-2 text-xs font-bold text-white hover:bg-[#004E7C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
           >
             دریافت کارت اتمام مأموریت
           </TactileButton>
         ) : null}
       </div>
 
-      <div className="space-y-5 p-5 lg:p-6">
+      <div className="space-y-4 p-4 sm:p-5 lg:p-6">
         {/* Mode Specific Helpers */}
         {mode === 'hello' ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#131C2E] px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#0F172A] px-4 py-3 text-xs">
             <span>
               متن داخل{' '}
               <span dir="ltr" className="font-mono text-amber-300">
@@ -346,11 +364,11 @@ export function Stage8HelloWorldLab({
               value={customBanner}
               aria-label="متن ASCII داخل RAM"
               onChange={(e) => handleApplyCustomBanner(e.target.value)}
-              className="w-52 rounded-lg border border-slate-700 bg-[#0B1220] px-3 py-1.5 font-mono text-xs font-bold text-emerald-300 focus-visible:outline-2 focus-visible:outline-emerald-400"
+              className="min-h-11 w-52 rounded-lg border border-[#1E293B] bg-[#0B1220] px-3 py-1.5 font-mono text-xs font-bold text-emerald-300 focus-visible:outline-2 focus-visible:outline-[#38BDF8]"
             />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-950/25 px-4 py-3 text-xs">
             <div className="space-y-1">
               <div className="font-bold text-amber-200">
                 چالش گلفِ کد: چاپ{' '}
@@ -378,7 +396,7 @@ export function Stage8HelloWorldLab({
               ) : null}
             </div>
             {golfPassedNow || codeGolfBest ? (
-              <span className="animate-value-pop rounded-full border border-amber-400 bg-amber-500/20 px-3 py-1 font-bold text-amber-200">
+              <span className="animate-value-pop rounded-full border border-amber-400/70 bg-amber-500/20 px-3 py-1 font-bold text-amber-200">
                 ★ نشان ویژه: استاد بهینه‌سازی
               </span>
             ) : null}
@@ -386,7 +404,7 @@ export function Stage8HelloWorldLab({
         )}
 
         {/* Line-numbered Assembly Editor */}
-        <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
+        <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-3">
           <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
             <span>ویرایشگر اسمبلی (Assembly Editor)</span>
             <span dir="ltr" className="font-mono text-slate-400 tabular-nums">
@@ -396,11 +414,11 @@ export function Stage8HelloWorldLab({
 
           <div
             dir="ltr"
-            className="flex overflow-hidden rounded-lg border border-slate-800 bg-[#050A14] focus-within:ring-2 focus-within:ring-cyan-400"
+            className="flex overflow-hidden rounded-lg border border-[#1E293B] bg-[#050A14] focus-within:ring-2 focus-within:ring-[#38BDF8]"
           >
             <div
               aria-hidden="true"
-              className="select-none border-r border-slate-800 bg-[#0B1220] px-2.5 py-2.5 text-right font-mono text-xs leading-6 text-slate-500 tabular-nums"
+              className="select-none border-r border-[#1E293B] bg-[#0B1220] px-2.5 py-2.5 text-right font-mono text-xs leading-6 text-slate-500 tabular-nums"
             >
               {Array.from({ length: lineCount }, (_, idx) => (
                 <div key={idx}>{idx + 1}</div>
@@ -420,7 +438,7 @@ export function Stage8HelloWorldLab({
           {asmErrors.length > 0 ? (
             <ul
               role="alert"
-              className="mt-3 space-y-1 rounded-lg border border-rose-500/60 bg-rose-950/60 p-3 text-xs text-rose-100"
+              className="mt-3 space-y-1 rounded-lg border border-red-500/40 bg-red-950/40 p-3 text-xs text-red-100"
             >
               {asmErrors.map((err, idx) => (
                 <li key={idx} dir="ltr" className="font-mono">

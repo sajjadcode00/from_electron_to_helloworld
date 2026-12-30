@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   NAND_AND_PRESET,
+  NAND_MIN_GATE_BUDGETS,
   NAND_NOT_PRESET,
   NAND_OR_PRESET,
   evalGate,
@@ -18,7 +19,8 @@ type ChallengeTarget = 'NOT' | 'AND' | 'OR'
 interface Stage3GatesLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
-  readonly onComplete: () => void
+  readonly onMistake: () => void
+  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
 }
 
 interface BuilderGate {
@@ -158,6 +160,7 @@ function buildGraph(
 export function Stage3GatesLab({
   isCompleted,
   onMission,
+  onMistake,
   onComplete,
 }: Stage3GatesLabProps) {
   const [target, setTarget] = useState<ChallengeTarget>('NOT')
@@ -173,11 +176,11 @@ export function Stage3GatesLab({
     OR: createEmptyBuilder('OR'),
   }))
   const [solvedTargets, setSolvedTargets] = useState<
-    Readonly<Record<ChallengeTarget, boolean>>
+    Readonly<Record<ChallengeTarget, { readonly solved: boolean; readonly optimal: boolean }>>
   >({
-    NOT: false,
-    AND: false,
-    OR: false,
+    NOT: { solved: false, optimal: false },
+    AND: { solved: false, optimal: false },
+    OR: { solved: false, optimal: false },
   })
   const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null)
 
@@ -194,16 +197,30 @@ export function Stage3GatesLab({
   const verification =
     ready && graph ? verifyNandOnlySolution(target, graph) : null
 
-  const allSolved = solvedTargets.NOT && solvedTargets.AND && solvedTargets.OR
+  const allSolved =
+    solvedTargets.NOT.solved &&
+    solvedTargets.AND.solved &&
+    solvedTargets.OR.solved
+  const allOptimal =
+    solvedTargets.NOT.optimal &&
+    solvedTargets.AND.optimal &&
+    solvedTargets.OR.optimal
 
   useEffect(() => {
-    if (solvedTargets.NOT) onMission('nand-not')
-    if (solvedTargets.AND) onMission('nand-and')
-    if (solvedTargets.OR) onMission('nand-or')
+    if (solvedTargets.NOT.solved) onMission('nand-not')
+    if (solvedTargets.AND.solved) onMission('nand-and')
+    if (solvedTargets.OR.solved) onMission('nand-or')
     if (allSolved && !isCompleted) {
-      onComplete()
+      onComplete({ precisionAchieved: allOptimal })
     }
-  }, [solvedTargets, allSolved, isCompleted, onMission, onComplete])
+  }, [
+    solvedTargets,
+    allSolved,
+    allOptimal,
+    isCompleted,
+    onMission,
+    onComplete,
+  ])
 
   const updateCurrentBuilder = (
     updater: (prev: ChallengeBuilderState) => ChallengeBuilderState,
@@ -328,6 +345,7 @@ export function Stage3GatesLab({
       return
     }
     if (!verification.ok) {
+      onMistake()
       setVerifyFeedback(
         verification.error === 'cycle_detected'
           ? 'حلقهٔ بازخورد (Cycle) در مدار وجود دارد! روی سیم قرمز کلیک کنید تا قطع شود.'
@@ -336,11 +354,19 @@ export function Stage3GatesLab({
       return
     }
     if (verification.passed) {
-      setSolvedTargets((prev) => ({ ...prev, [target]: true }))
+      const budget = NAND_MIN_GATE_BUDGETS[target]
+      const withinBudget = currentBuilder.gates.length <= budget
+      setSolvedTargets((prev) => ({
+        ...prev,
+        [target]: { solved: true, optimal: withinBudget },
+      }))
       setVerifyFeedback(
-        `عالی! مدار شما تمام ${verification.totalRows} سطر جدول درستی ${target} را فقط با NAND پاس کرد.`,
+        withinBudget
+          ? `عالی! مدار ${target} با بودجهٔ بهینه (${currentBuilder.gates.length}/${budget} گیت NAND) تمام ${verification.totalRows} سطر را پاس کرد.`
+          : `مدار ${target} درست کار می‌کند! برای امتیاز دقت بیشتر می‌توانید با ${budget} گیت NAND هم بسازیدش (الان ${currentBuilder.gates.length} گیت است).`,
       )
     } else {
+      onMistake()
       setVerifyFeedback(
         `${verification.matchedRows} از ${verification.totalRows} سطر درست بود. سطرهای قرمز جدول را بررسی کنید.`,
       )
@@ -348,9 +374,9 @@ export function Stage3GatesLab({
   }
 
   const challengeTabs: readonly SegmentedTabItem<ChallengeTarget>[] = [
-    { id: 'NOT', label: `ساخت NOT ${solvedTargets.NOT ? '✓' : ''}` },
-    { id: 'AND', label: `ساخت AND ${solvedTargets.AND ? '✓' : ''}` },
-    { id: 'OR', label: `ساخت OR ${solvedTargets.OR ? '✓' : ''}` },
+    { id: 'NOT', label: `ساخت NOT ${solvedTargets.NOT.solved ? '✓' : ''}` },
+    { id: 'AND', label: `ساخت AND ${solvedTargets.AND.solved ? '✓' : ''}` },
+    { id: 'OR', label: `ساخت OR ${solvedTargets.OR.solved ? '✓' : ''}` },
   ]
 
   const wireList: {
@@ -412,14 +438,14 @@ export function Stage3GatesLab({
   return (
     <section
       aria-label="آزمایشگاه مرحلهٔ سوم: گیت‌های منطقی و همه‌کارگی NAND"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0B1220] text-slate-100 shadow-sm"
     >
       {/* Top Sub-Challenge Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131C2E] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0F172A] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full bg-emerald-400"
+            className="h-2 w-2 rounded-full bg-emerald-400"
           />
           <h2 className="text-sm font-bold text-white sm:text-base">
             سازندهٔ مدار فقط با گیت NAND
@@ -436,25 +462,25 @@ export function Stage3GatesLab({
               setSelectedPin(null)
               setVerifyFeedback(null)
             }}
-            pillClassName="bg-emerald-600"
+            pillClassName="bg-[#00629B]"
           />
         </div>
       </div>
 
       {/* Action Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0B1220] px-5 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#0B1220] px-5 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <TactileButton
             disabled={currentBuilder.gates.length >= MAX_GATES}
             onClick={handleAddGate}
-            className="rounded-lg border border-slate-600 bg-[#131C2E] px-3 py-1.5 font-semibold text-slate-100 hover:border-cyan-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:opacity-40"
+            className="min-h-11 rounded-lg border border-slate-700 bg-[#0F172A] px-3 py-2 font-semibold text-slate-100 hover:border-[#38BDF8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:opacity-40"
           >
             + افزودن گیت NAND ({currentBuilder.gates.length}/{MAX_GATES})
           </TactileButton>
           <TactileButton
             disabled={currentBuilder.gates.length <= 1}
             onClick={handleRemoveLastGate}
-            className="rounded-lg border border-slate-700 bg-[#131C2E] px-2.5 py-1.5 text-slate-300 hover:border-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 disabled:opacity-40"
+            className="min-h-11 rounded-lg border border-[#1E293B] bg-[#0F172A] px-3 py-2 text-slate-300 hover:border-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:opacity-40"
           >
             حذف آخرین گیت
           </TactileButton>
@@ -463,7 +489,7 @@ export function Stage3GatesLab({
               playWireSnap()
               updateCurrentBuilder(() => presetToBuilder(target))
             }}
-            className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 font-semibold text-amber-200 hover:bg-amber-950/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+            className="min-h-11 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 font-semibold text-amber-200 hover:bg-amber-950/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
           >
             بارگذاری راهنمای گام
           </TactileButton>
@@ -472,7 +498,7 @@ export function Stage3GatesLab({
               updateCurrentBuilder(() => createEmptyBuilder(target))
               setSelectedPin(null)
             }}
-            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-slate-400 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+            className="min-h-11 rounded-lg border border-[#1E293B] px-3 py-2 text-slate-400 hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
           >
             پاک کردن سیم‌ها
           </TactileButton>
@@ -480,13 +506,13 @@ export function Stage3GatesLab({
 
         <TactileButton
           onClick={handleVerifyTruthTable}
-          className="rounded-xl bg-emerald-600 px-4 py-1.5 font-bold text-white hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+          className="min-h-11 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
         >
           بررسی جدول درستی
         </TactileButton>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-[1.45fr_1fr] lg:p-6">
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1.45fr_1fr] lg:p-6">
         {/* SVG Touch-Friendly DAG Wire Builder */}
         <div className="space-y-3">
           <div className="text-xs text-slate-300">
@@ -497,7 +523,7 @@ export function Stage3GatesLab({
               : 'روی یک خروجی کلیک کنید و سپس روی ورودی مقصد کلیک کنید (برای قطع سیم، روی خود سیم بزنید).'}
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
+          <div className="bench-grid rounded-xl border border-[#1E293B] bg-[#0F172A] p-3">
             <svg
               viewBox="0 0 600 290"
               className="h-auto w-full select-none"
@@ -526,7 +552,7 @@ export function Stage3GatesLab({
                     ? '#10B981'
                     : bitVal === 0
                       ? '#475569'
-                      : '#22D3EE'
+                      : '#38BDF8'
 
                 return (
                   <g key={wire.key}>
@@ -542,7 +568,7 @@ export function Stage3GatesLab({
                       d={d}
                       fill="none"
                       stroke={strokeColor}
-                      strokeWidth="3.5"
+                      strokeWidth="2.25"
                       strokeLinecap="round"
                       className={`pointer-events-none ${isCycleError ? 'animate-pulse-warning' : ''}`}
                     />
@@ -670,18 +696,18 @@ export function Stage3GatesLab({
                       y="-28"
                       width="72"
                       height="56"
-                      rx="12"
-                      fill="#131C2E"
+                      rx="10"
+                      fill="#0B1220"
                       stroke={isCycleError ? '#EF4444' : '#38BDF8'}
-                      strokeWidth="2"
+                      strokeWidth="1.75"
                     />
                     <circle
                       cx="40"
                       cy="0"
                       r="5"
-                      fill="#131C2E"
+                      fill="#0B1220"
                       stroke="#38BDF8"
-                      strokeWidth="2"
+                      strokeWidth="1.75"
                     />
                     <text
                       x="0"
@@ -725,11 +751,11 @@ export function Stage3GatesLab({
                         in0Selected
                           ? '#F59E0B'
                           : gate.in0
-                            ? '#22D3EE'
+                            ? '#38BDF8'
                             : '#1E293B'
                       }
                       stroke="#F8FAFC"
-                      strokeWidth="2"
+                      strokeWidth="1.75"
                     />
 
                     <circle
@@ -751,11 +777,11 @@ export function Stage3GatesLab({
                         in1Selected
                           ? '#F59E0B'
                           : gate.in1
-                            ? '#22D3EE'
+                            ? '#38BDF8'
                             : '#1E293B'
                       }
                       stroke="#F8FAFC"
-                      strokeWidth="2"
+                      strokeWidth="1.75"
                     />
 
                     <circle
@@ -781,7 +807,7 @@ export function Stage3GatesLab({
                             : '#334155'
                       }
                       stroke="#F8FAFC"
-                      strokeWidth="2"
+                      strokeWidth="1.75"
                     />
                   </g>
                 )
@@ -809,11 +835,11 @@ export function Stage3GatesLab({
                     selectedPin.gateId === 'OUT'
                       ? '#F59E0B'
                       : currentBuilder.outputSource
-                        ? '#22D3EE'
+                        ? '#38BDF8'
                         : '#1E293B'
                   }
                   stroke="#F8FAFC"
-                  strokeWidth="2"
+                  strokeWidth="1.75"
                 />
                 <rect
                   x="16"
@@ -824,14 +850,14 @@ export function Stage3GatesLab({
                   fill={
                     liveEval?.ok && liveEval.outputValue === 1
                       ? '#064E3B'
-                      : '#131C2E'
+                      : '#0B1220'
                   }
                   stroke={
                     liveEval?.ok && liveEval.outputValue === 1
                       ? '#10B981'
                       : '#64748B'
                   }
-                  strokeWidth="2"
+                  strokeWidth="1.75"
                 />
                 <text
                   x="35"
@@ -868,8 +894,8 @@ export function Stage3GatesLab({
                   cy={ping.y}
                   r="11"
                   fill="none"
-                  stroke="#22D3EE"
-                  strokeWidth="2.5"
+                  stroke="#38BDF8"
+                  strokeWidth="2"
                   onAnimationEnd={() => setPing(null)}
                   className="animate-pin-ping pointer-events-none"
                 />
@@ -883,10 +909,10 @@ export function Stage3GatesLab({
               aria-live="polite"
               className={`rounded-xl border px-3.5 py-2.5 text-xs leading-6 ${
                 isCycleError || (verification && !verification.passed)
-                  ? 'border-rose-500/50 bg-rose-950/60 text-rose-200'
+                  ? 'border-red-500/40 bg-red-950/40 text-red-200'
                   : verification?.passed
-                    ? 'border-emerald-500/50 bg-emerald-950/60 text-emerald-200'
-                    : 'border-amber-500/50 bg-amber-950/50 text-amber-200'
+                    ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
+                    : 'border-amber-500/40 bg-amber-950/40 text-amber-200'
               }`}
             >
               {isCycleError
@@ -898,7 +924,7 @@ export function Stage3GatesLab({
 
         {/* Live Truth Table */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <h3 className="text-sm font-bold text-white">
               جدول درستی زنده (هدف:{' '}
               <span dir="ltr" className="font-mono text-emerald-300">
@@ -913,11 +939,11 @@ export function Stage3GatesLab({
                 className="w-full border-collapse text-center font-mono text-xs tabular-nums"
               >
                 <thead>
-                  <tr className="border-b border-slate-700 text-slate-400">
+                  <tr className="border-b border-[#1E293B] text-slate-400">
                     <th className="px-2 py-2">A</th>
                     {target !== 'NOT' ? <th className="px-2 py-2">B</th> : null}
                     <th className="px-2 py-2 text-amber-300">Expected</th>
-                    <th className="px-2 py-2 text-cyan-300">Circuit</th>
+                    <th className="px-2 py-2 text-sky-300">Circuit</th>
                     <th className="px-2 py-2">State</th>
                   </tr>
                 </thead>
@@ -930,11 +956,11 @@ export function Stage3GatesLab({
                     return (
                       <tr
                         key={idx}
-                        className={`border-b border-slate-800/80 transition-colors ${
+                        className={`border-b border-[#1E293B]/80 transition-colors ${
                           mismatch
-                            ? 'bg-rose-950/40'
+                            ? 'bg-red-950/35'
                             : match
-                              ? 'bg-emerald-950/30'
+                              ? 'bg-emerald-950/25'
                               : ''
                         }`}
                       >
@@ -945,14 +971,14 @@ export function Stage3GatesLab({
                         <td className="px-2 py-2 font-bold text-amber-300">
                           {row.expected}
                         </td>
-                        <td className="px-2 py-2 font-bold text-cyan-300">
+                        <td className="px-2 py-2 font-bold text-sky-300">
                           {row.actual === null ? '—' : row.actual}
                         </td>
                         <td className="px-2 py-2">
                           {match ? (
                             <span className="text-emerald-400">✓</span>
                           ) : mismatch ? (
-                            <span className="text-rose-400">✗</span>
+                            <span className="text-red-400">✗</span>
                           ) : (
                             <span className="text-slate-500">…</span>
                           )}
@@ -965,9 +991,13 @@ export function Stage3GatesLab({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4 text-xs">
-            <div className="font-bold text-slate-200">
-              گیت‌های تأییدشده برای نشان مرحلهٔ ۳:
+          <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4 text-xs">
+            <div className="flex items-center justify-between font-bold text-slate-200">
+              <span>گیت‌های تأییدشده:</span>
+              <span dir="ltr" className="font-mono text-amber-300">
+                Budget {target}: {currentBuilder.gates.length}/
+                {NAND_MIN_GATE_BUDGETS[target]}
+              </span>
             </div>
             <div className="mt-2.5 grid grid-cols-3 gap-2 text-center font-mono">
               {(['NOT', 'AND', 'OR'] as const).map((item) => (
@@ -975,12 +1005,12 @@ export function Stage3GatesLab({
                   key={item}
                   dir="ltr"
                   className={`rounded-lg border px-2 py-2 font-bold ${
-                    solvedTargets[item]
-                      ? 'animate-value-pop border-emerald-500/60 bg-emerald-950/60 text-emerald-300'
-                      : 'border-slate-700 bg-[#0B1220] text-slate-400'
+                    solvedTargets[item].solved
+                      ? 'animate-value-pop border-emerald-500/50 bg-emerald-950/50 text-emerald-300'
+                      : 'border-[#1E293B] bg-[#0B1220] text-slate-400'
                   }`}
                 >
-                  {item} {solvedTargets[item] ? '✓' : ''}
+                  {item} {solvedTargets[item].solved ? '✓' : ''}
                 </div>
               ))}
             </div>

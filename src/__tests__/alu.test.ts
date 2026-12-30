@@ -36,5 +36,9 @@ describe('Stage 6 — 8-bit ALU', () => {
     expect(signedPosOverflow.result).toBe(128)
     expect(signedPosOverflow.carry).toBe(0)
     expect(signedPosOverflow.signedOverflow).toBe(true)
+
+    // Stage 6 bitwise ASCII case conversion ('A' 65 -> 'a' 97 via OR/XOR 32)
+    expect(evaluateAlu('OR', 65, 32).result).toBe(97)
+    expect(evaluateAlu('XOR', 65, 32).result).toBe(97)
   })
 })

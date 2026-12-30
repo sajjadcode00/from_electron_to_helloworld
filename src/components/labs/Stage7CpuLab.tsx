@@ -17,7 +17,8 @@ type CpuSpeed = 'slow' | 'normal' | 'fast'
 interface Stage7CpuLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
-  readonly onComplete: () => void
+  readonly onMistake: () => void
+  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
 }
 
 const SPEED_MS: Readonly<Record<CpuSpeed, number>> = {
@@ -49,6 +50,7 @@ function buildStage7InitialState(ram0: number, ram1: number): CpuState {
 export function Stage7CpuLab({
   isCompleted,
   onMission,
+  onMistake: _onMistake,
   onComplete,
 }: Stage7CpuLabProps) {
   const [ram0Input, setRam0Input] = useState(5)
@@ -95,27 +97,21 @@ export function Stage7CpuLab({
     return () => window.clearTimeout(timer)
   }, [running, cpuState, speed])
 
+  const target42Met =
+    cpuState.halted &&
+    cpuState.outputBytes[0] === 42 &&
+    cpuState.ram[2] === 42 &&
+    ram0Input > 0 &&
+    ram1Input > 0
+
   useEffect(() => {
     if (manualSteps >= 2) onMission('cpu-step-2')
-    if (cpuState.halted) onMission('cpu-halt')
-    if (cpuState.outputBytes.length > 0) onMission('cpu-output')
+    if (target42Met) onMission('cpu-target-42')
 
-    if (
-      manualSteps >= 2 &&
-      cpuState.halted &&
-      cpuState.outputBytes.length > 0 &&
-      !isCompleted
-    ) {
-      onComplete()
+    if (manualSteps >= 2 && target42Met && !isCompleted) {
+      onComplete({ precisionAchieved: true })
     }
-  }, [
-    manualSteps,
-    cpuState.halted,
-    cpuState.outputBytes.length,
-    isCompleted,
-    onMission,
-    onComplete,
-  ])
+  }, [manualSteps, target42Met, isCompleted, onMission, onComplete])
 
   const handleEditRamByte = (addr: number, val: number) => {
     if (addr === 0) {
@@ -130,15 +126,15 @@ export function Stage7CpuLab({
   return (
     <section
       aria-label="آزمایشگاه مرحلهٔ هفتم: مینی‌پردازندهٔ ۸ بیتی"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0B1220] text-slate-100 shadow-sm"
     >
       {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131C2E] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0F172A] px-5 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <TactileButton
             disabled={cpuState.halted || running}
             onClick={handleStep}
-            className="rounded-xl bg-cyan-600 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40"
+            className="min-h-11 rounded-lg bg-[#00629B] px-4 py-2 text-xs font-bold text-white hover:bg-[#004E7C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:opacity-40"
           >
             قدم بعدی (Step)
           </TactileButton>
@@ -149,7 +145,7 @@ export function Stage7CpuLab({
               playClick()
               setRunning((p) => !p)
             }}
-            className={`rounded-xl px-4 py-2 text-xs font-bold text-white disabled:opacity-40 ${
+            className={`min-h-11 rounded-lg px-4 py-2 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] disabled:opacity-40 ${
               running
                 ? 'bg-amber-600 hover:bg-amber-500'
                 : 'bg-emerald-600 hover:bg-emerald-500'
@@ -160,7 +156,7 @@ export function Stage7CpuLab({
 
           <TactileButton
             onClick={() => handleReset()}
-            className="rounded-xl border border-slate-600 bg-[#0B1220] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-slate-400"
+            className="min-h-11 rounded-lg border border-slate-700 bg-[#0B1220] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-[#38BDF8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
           >
             ریست (Reset)
           </TactileButton>
@@ -172,15 +168,15 @@ export function Stage7CpuLab({
             items={SPEED_TABS}
             value={speed}
             onChange={setSpeed}
-            pillClassName="bg-amber-600"
+            pillClassName="bg-[#00629B]"
           />
         </div>
       </div>
 
-      <div className="space-y-4 p-5 lg:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#131C2E] px-4 py-2.5 text-xs text-slate-300">
+      <div className="space-y-4 p-4 sm:p-5 lg:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1E293B] bg-[#0F172A] px-4 py-2.5 text-xs text-slate-300">
           <span>
-            می‌توانید خانه‌های{' '}
+            پازل پچ RAM: خانه‌های{' '}
             <span dir="ltr" className="font-mono text-amber-300">
               RAM[0]
             </span>{' '}
@@ -188,7 +184,11 @@ export function Stage7CpuLab({
             <span dir="ltr" className="font-mono text-amber-300">
               RAM[1]
             </span>{' '}
-            را مستقیماً تغییر دهید تا پردازنده عددهای خودتان را جمع بزند!
+            را با دو عدد غیرصفر طوری تغییر دهید که کنسول خروجی{' '}
+            <span dir="ltr" className="font-mono font-bold text-emerald-300">
+              42
+            </span>{' '}
+            چاپ کند!
           </span>
           <span className="text-[11px] text-slate-400">
             نکتهٔ ISA آموزشی: دستورهای بارگذاری (LDI/MOV/LD/LDIX) پرچم Zero را

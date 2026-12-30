@@ -44,9 +44,9 @@ export function CpuArchitectureView({
       : null
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Phase Strip & Cycle Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0B1220] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#0F172A] px-4 py-3">
         <div dir="ltr" className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
           {(['FETCH', 'DECODE', 'EXECUTE', 'WRITEBACK'] as const).map(
             (phase) => {
@@ -56,8 +56,8 @@ export function CpuArchitectureView({
                   key={phase}
                   className={`rounded-md border px-2 py-0.5 font-bold ${
                     active
-                      ? 'border-emerald-500/60 bg-emerald-950/70 text-emerald-300'
-                      : 'border-slate-700 bg-[#131C2E] text-slate-500'
+                      ? 'border-emerald-500/50 bg-emerald-950/60 text-emerald-300'
+                      : 'border-[#1E293B] bg-[#0B1220] text-slate-500'
                   }`}
                 >
                   {phase}
@@ -79,7 +79,7 @@ export function CpuArchitectureView({
             className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
               state.halted
                 ? 'bg-emerald-950 text-emerald-300'
-                : 'bg-cyan-950 text-cyan-300'
+                : 'bg-[#00629B]/40 text-sky-200'
             }`}
           >
             {state.halted ? 'HALTED' : 'READY'}
@@ -91,7 +91,7 @@ export function CpuArchitectureView({
       {maxCyclesWarning ? (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/60 bg-rose-950/60 px-4 py-2.5 text-xs leading-6 text-rose-100"
+          className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-2.5 text-xs leading-6 text-red-100"
         >
           حداکثر سیکل مجاز به پایان رسید! احتمالاً برنامه وارد حلقهٔ بی‌نهایت (مثل{' '}
           <span dir="ltr" className="font-mono font-bold">
@@ -102,7 +102,7 @@ export function CpuArchitectureView({
       ) : null}
 
       {/* Harvard CPU SVG Block Diagram + Live Buses */}
-      <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-3">
+      <div className="bench-grid rounded-xl border border-[#1E293B] bg-[#0F172A] p-3">
         <svg
           viewBox="0 0 700 265"
           className="h-auto w-full select-none"
@@ -115,42 +115,42 @@ export function CpuArchitectureView({
             d="M 155 58 L 220 58"
             fill="none"
             stroke={hasBus('address_bus') ? '#F59E0B' : '#334155'}
-            strokeWidth={hasBus('address_bus') ? '4' : '2.5'}
+            strokeWidth={hasBus('address_bus') ? '2.5' : '1.75'}
           />
           {/* Instruction Bus */}
           <path
             d="M 355 58 L 410 58"
             fill="none"
-            stroke={hasBus('instruction_bus') ? '#22D3EE' : '#334155'}
-            strokeWidth={hasBus('instruction_bus') ? '4' : '2.5'}
+            stroke={hasBus('instruction_bus') ? '#38BDF8' : '#334155'}
+            strokeWidth={hasBus('instruction_bus') ? '2.5' : '1.75'}
           />
           {/* Control -> Registers / ALU */}
           <path
             d="M 480 95 L 480 132 L 260 132 L 260 155"
             fill="none"
             stroke={hasBus('data_bus') ? '#10B981' : '#334155'}
-            strokeWidth={hasBus('data_bus') ? '3.5' : '2'}
+            strokeWidth={hasBus('data_bus') ? '2.25' : '1.75'}
           />
           {/* ALU Bus */}
           <path
             d="M 315 195 L 380 195"
             fill="none"
             stroke={hasBus('alu_bus') ? '#F59E0B' : '#334155'}
-            strokeWidth={hasBus('alu_bus') ? '4' : '2.5'}
+            strokeWidth={hasBus('alu_bus') ? '2.5' : '1.75'}
           />
           {/* RAM <-> Registers Data Bus */}
           <path
             d="M 150 195 L 205 195"
             fill="none"
             stroke={hasBus('data_bus') ? '#10B981' : '#334155'}
-            strokeWidth={hasBus('data_bus') ? '4' : '2.5'}
+            strokeWidth={hasBus('data_bus') ? '2.5' : '1.75'}
           />
           {/* IO Bus */}
           <path
             d="M 495 195 L 545 195"
             fill="none"
-            stroke={hasBus('io_bus') ? '#22D3EE' : '#334155'}
-            strokeWidth={hasBus('io_bus') ? '4' : '2.5'}
+            stroke={hasBus('io_bus') ? '#38BDF8' : '#334155'}
+            strokeWidth={hasBus('io_bus') ? '2.5' : '1.75'}
           />
 
           {/* PC Block */}
@@ -159,10 +159,10 @@ export function CpuArchitectureView({
             y="28"
             width="130"
             height="62"
-            rx="10"
-            fill="#131C2E"
+            rx="8"
+            fill="#0B1220"
             stroke={hasUnit('pc') ? '#F59E0B' : '#475569'}
-            strokeWidth="2.5"
+            strokeWidth="1.75"
           />
           <text
             x="90"
@@ -193,16 +193,16 @@ export function CpuArchitectureView({
             y="28"
             width="135"
             height="62"
-            rx="10"
-            fill="#131C2E"
-            stroke={hasBus('instruction_bus') ? '#22D3EE' : '#475569'}
-            strokeWidth="2.5"
+            rx="8"
+            fill="#0B1220"
+            stroke={hasBus('instruction_bus') ? '#38BDF8' : '#475569'}
+            strokeWidth="1.75"
           />
           <text
             x="287"
             y="51"
             textAnchor="middle"
-            fill="#67E8F9"
+            fill="#7DD3FC"
             fontSize="11"
             fontFamily="monospace"
             fontWeight="bold"
@@ -226,16 +226,16 @@ export function CpuArchitectureView({
             y="28"
             width="265"
             height="66"
-            rx="10"
-            fill="#131C2E"
-            stroke={hasUnit('ir') ? '#22D3EE' : '#475569'}
-            strokeWidth="2.5"
+            rx="8"
+            fill="#0B1220"
+            stroke={hasUnit('ir') ? '#38BDF8' : '#475569'}
+            strokeWidth="1.75"
           />
           <text
             x="542"
             y="50"
             textAnchor="middle"
-            fill="#67E8F9"
+            fill="#7DD3FC"
             fontSize="12"
             fontFamily="monospace"
             fontWeight="bold"
@@ -259,10 +259,10 @@ export function CpuArchitectureView({
             y="155"
             width="125"
             height="82"
-            rx="10"
-            fill="#131C2E"
+            rx="8"
+            fill="#0B1220"
             stroke={hasUnit('ram') ? '#10B981' : '#475569'}
-            strokeWidth="2.5"
+            strokeWidth="1.75"
           />
           <text
             x="87"
@@ -292,10 +292,10 @@ export function CpuArchitectureView({
             y="155"
             width="110"
             height="82"
-            rx="10"
-            fill="#131C2E"
+            rx="8"
+            fill="#0B1220"
             stroke={hasUnit('registers') ? '#10B981' : '#475569'}
-            strokeWidth="2.5"
+            strokeWidth="1.75"
           />
           <text
             x="260"
@@ -325,10 +325,10 @@ export function CpuArchitectureView({
             y="155"
             width="115"
             height="82"
-            rx="10"
-            fill="#131C2E"
+            rx="8"
+            fill="#0B1220"
             stroke={hasUnit('alu') ? '#F59E0B' : '#475569'}
-            strokeWidth="2.5"
+            strokeWidth="1.75"
           />
           <text
             x="437"
@@ -358,16 +358,16 @@ export function CpuArchitectureView({
             y="155"
             width="130"
             height="82"
-            rx="10"
-            fill="#131C2E"
-            stroke={hasUnit('output') ? '#22D3EE' : '#475569'}
-            strokeWidth="2.5"
+            rx="8"
+            fill="#0B1220"
+            stroke={hasUnit('output') ? '#38BDF8' : '#475569'}
+            strokeWidth="1.75"
           />
           <text
             x="610"
             y="184"
             textAnchor="middle"
-            fill="#67E8F9"
+            fill="#7DD3FC"
             fontSize="12"
             fontFamily="monospace"
             fontWeight="bold"
@@ -391,7 +391,7 @@ export function CpuArchitectureView({
           dir="ltr"
           role="status"
           aria-live="polite"
-          className="mt-2 rounded-lg border border-slate-800 bg-[#131C2E] px-3 py-2 font-mono text-xs text-cyan-200"
+          className="mt-2 rounded-lg border border-[#1E293B] bg-[#0B1220] px-3 py-2 font-mono text-xs text-sky-200"
         >
           {describeTraceFa(lastTrace)}
         </div>
@@ -401,7 +401,7 @@ export function CpuArchitectureView({
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Registers + Instruction Listing */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="mb-2.5 flex items-center justify-between text-xs">
               <span className="font-bold text-slate-200">رجیسترهای CPU</span>
               <span dir="ltr" className="font-mono text-amber-300">
@@ -412,7 +412,7 @@ export function CpuArchitectureView({
               {state.registers.map((val, idx) => (
                 <div
                   key={idx}
-                  className="rounded-lg border border-slate-800 bg-[#0B1220] px-3 py-2"
+                  className="rounded-lg border border-[#1E293B] bg-[#0B1220] px-3 py-2"
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-emerald-300">R{idx}</span>
@@ -428,7 +428,7 @@ export function CpuArchitectureView({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="mb-2 text-xs font-bold text-slate-200">
               حافظهٔ دستورها (Instruction Memory)
             </div>
@@ -444,7 +444,7 @@ export function CpuArchitectureView({
                     key={inst.address}
                     className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 ${
                       isCurrent
-                        ? 'border border-amber-400/70 bg-amber-950/50 text-amber-200'
+                        ? 'border border-amber-400/60 bg-amber-950/40 text-amber-200'
                         : justExecuted
                           ? 'bg-emerald-950/40 text-emerald-200'
                           : 'bg-[#0B1220] text-slate-300'
@@ -456,7 +456,7 @@ export function CpuArchitectureView({
                       </span>
                       {inst.source}
                     </span>
-                    <span className="shrink-0 text-[10px] text-cyan-300">
+                    <span className="shrink-0 text-[10px] text-sky-300">
                       {inst.hex}
                     </span>
                   </li>
@@ -468,7 +468,7 @@ export function CpuArchitectureView({
 
         {/* 32-Byte RAM Grid + CRT Output Console */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+          <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="font-bold text-slate-200">
                 حافظهٔ RAM (۳۲ بایت)
@@ -493,7 +493,7 @@ export function CpuArchitectureView({
                     className={`rounded-md border px-1.5 py-1 text-center ${
                       byte !== 0
                         ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                        : 'border-slate-800 bg-[#0B1220] text-slate-500'
+                        : 'border-[#1E293B] bg-[#0B1220] text-slate-500'
                     }`}
                   >
                     <div className="text-[9px] text-slate-500">
@@ -521,7 +521,7 @@ export function CpuArchitectureView({
                       <div className="font-bold">
                         {byte}
                         {printable ? (
-                          <span className="ml-0.5 text-[9px] text-cyan-300">
+                          <span className="ml-0.5 text-[9px] text-sky-300">
                             {printable}
                           </span>
                         ) : null}
@@ -533,8 +533,8 @@ export function CpuArchitectureView({
             </div>
           </div>
 
-          {/* Glowing CRT / Console Output */}
-          <div className="rounded-xl border border-emerald-500/30 bg-[#050A14] p-4 shadow-inner">
+          {/* CRT / Console Output */}
+          <div className="rounded-xl border border-[#1E293B] bg-[#050A14] p-4">
             <div className="mb-2 flex items-center justify-between text-xs">
               <span className="font-bold text-emerald-300">
                 کنسول خروجی (CRT Port)
@@ -542,7 +542,7 @@ export function CpuArchitectureView({
               {lastOutByte !== null ? (
                 <span
                   dir="ltr"
-                  className="animate-value-pop rounded bg-emerald-950 px-2 py-0.5 font-mono text-[11px] text-cyan-300 tabular-nums"
+                  className="animate-value-pop rounded bg-emerald-950 px-2 py-0.5 font-mono text-[11px] text-sky-300 tabular-nums"
                 >
                   {formatHex2(lastOutByte)} ={' '}
                   {lastOutByte >= 0x20 && lastOutByte <= 0x7e
@@ -554,7 +554,7 @@ export function CpuArchitectureView({
 
             <div
               dir="ltr"
-              className="min-h-14 rounded-lg border border-slate-800 bg-black/60 px-3 py-2 font-mono text-base font-bold tracking-wider text-emerald-400 tabular-nums"
+              className="min-h-14 rounded-lg border border-[#1E293B] bg-black/60 px-3 py-2 font-mono text-base font-bold tracking-wider text-emerald-400 tabular-nums"
             >
               {state.outputText.length > 0
                 ? state.outputText

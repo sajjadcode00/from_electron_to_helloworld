@@ -15,15 +15,15 @@ interface SegmentedTabsProps<T extends string> {
 }
 
 /**
- * RTL-aware segmented control with a CSS-transform sliding pill indicator
- * (zero layout measurement in render).
+ * RTL-aware segmented control with a crisp CSS-transform sliding pill indicator
+ * (zero layout reads during render).
  */
 export function SegmentedTabs<T extends string>({
   items,
   value,
   onChange,
   ariaLabel,
-  pillClassName = 'bg-emerald-600',
+  pillClassName = 'bg-[#00629B]',
 }: SegmentedTabsProps<T>) {
   const activeIndex = Math.max(
     0,
@@ -36,7 +36,7 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
-      className="relative grid rounded-xl border border-slate-700 bg-[#0B1220] p-1"
+      className="relative grid rounded-lg border border-slate-700 bg-[#0B1220] p-1"
     >
       <div
         aria-hidden="true"
@@ -44,7 +44,7 @@ export function SegmentedTabs<T extends string>({
           width: `calc((100% - 8px) / ${count})`,
           transform: `translateX(${-activeIndex * 100}%)`,
         }}
-        className={`motion-safe-transition pointer-events-none absolute top-1 right-1 bottom-1 rounded-lg transition-transform duration-200 ease-out ${pillClassName}`}
+        className={`motion-safe-transition pointer-events-none absolute top-1 right-1 bottom-1 rounded-md transition-transform duration-150 ease-out ${pillClassName}`}
       />
       {items.map((item) => {
         const selected = item.id === value
@@ -60,7 +60,7 @@ export function SegmentedTabs<T extends string>({
                 onChange(item.id)
               }
             }}
-            className={`relative z-10 rounded-lg px-2.5 py-1.5 text-center text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 sm:px-3 ${
+            className={`relative z-10 min-h-9 rounded-md px-2.5 py-1.5 text-center text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:px-3 ${
               selected ? 'text-white' : 'text-slate-300 hover:text-white'
             }`}
           >

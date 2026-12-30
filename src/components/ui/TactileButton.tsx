@@ -14,7 +14,7 @@ interface TactileButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function TactileButton({
   silent = false,
-  rippleColorClass = 'bg-white/35',
+  rippleColorClass = 'bg-sky-400/20',
   className = '',
   onClick,
   children,
@@ -40,7 +40,7 @@ export function TactileButton({
     <button
       type={type}
       onClick={handleClick}
-      className={`tactile-press relative overflow-hidden select-none ${className}`}
+      className={`tactile-press relative overflow-hidden select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00629B] ${className}`}
       {...rest}
     >
       {ripple ? (
@@ -49,7 +49,7 @@ export function TactileButton({
           aria-hidden="true"
           onAnimationEnd={() => setRipple(null)}
           style={{ left: ripple.x, top: ripple.y }}
-          className={`animate-ripple-halo pointer-events-none absolute h-10 w-10 rounded-full ${rippleColorClass}`}
+          className={`animate-ripple-halo pointer-events-none absolute h-8 w-8 rounded-full ${rippleColorClass}`}
         />
       ) : null}
       <span className="relative z-10 inline-flex items-center justify-center gap-1.5">

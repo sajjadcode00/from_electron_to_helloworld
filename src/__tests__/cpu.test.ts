@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { assemble } from '../engine/assembler.ts'
 import {
   STAGE7_ADD_RAM_SOURCE,
+  STAGE8_BUGGY_STARTER_SOURCE,
   STAGE8_CODE_GOLF_CHALLENGE,
   STAGE8_HELLO_WORLD_SOURCE,
   createCpuState,
@@ -113,6 +114,31 @@ describe('Stages 7 & 8 — Assembler & 8-bit CPU', () => {
       expect(run.status).toBe('max_cycles_exceeded')
       expect(run.cyclesExecuted).toBe(25)
       expect(run.finalState.halted).toBe(false)
+    }
+  })
+
+  it('verifies Stage 7 RAM patch target (25 + 17 = 42) and Stage 8 pointer bug fix', () => {
+    const s7 = assemble(STAGE7_ADD_RAM_SOURCE)
+    expect(s7.ok).toBe(true)
+    if (s7.ok) {
+      const patchedRam = [...s7.initialRam]
+      patchedRam[0] = 25
+      patchedRam[1] = 17
+      const run42 = runCpu(
+        createCpuState({
+          instructions: s7.instructions,
+          initialRam: patchedRam,
+        }),
+      )
+      expect(run42.status).toBe('halted')
+      expect(run42.finalState.outputBytes).toEqual([42])
+      expect(run42.finalState.ram[2]).toBe(42)
+    }
+
+    const buggy = runAssemblySource(STAGE8_BUGGY_STARTER_SOURCE, 200)
+    expect(buggy.ok).toBe(true)
+    if (buggy.ok) {
+      expect(buggy.run.finalState.outputText).toBe('ELLO WORLD')
     }
   })
 })

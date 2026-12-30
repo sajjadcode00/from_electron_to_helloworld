@@ -1,33 +1,52 @@
+import type { AuthSession } from '../services/api.ts'
 import { BrandLogos } from './BrandLogos.tsx'
 import { TactileButton } from './ui/TactileButton.tsx'
 
 interface TopHudProps {
   readonly completedCount: number
   readonly totalStages: number
+  readonly totalScore: number
   readonly soundEnabled: boolean
   readonly inStageView: boolean
+  readonly session: AuthSession | null
+  readonly sessionHoursLeft: number | null
   readonly onToggleSound: () => void
   readonly onGoHome: () => void
+  readonly onOpenLeaderboard: () => void
+  readonly onOpenUpgradeModal: () => void
+  readonly onSignOut: () => void
 }
 
 export function TopHud({
   completedCount,
   totalStages,
+  totalScore,
   soundEnabled,
   inStageView,
+  session,
+  sessionHoursLeft,
   onToggleSound,
   onGoHome,
+  onOpenLeaderboard,
+  onOpenUpgradeModal,
+  onSignOut,
 }: TopHudProps) {
   const progressPct = Math.round((completedCount / totalStages) * 100)
+  const isGuest = session?.user.isGuest ?? false
+  const userLabel = session
+    ? isGuest
+      ? 'مهمان'
+      : session.user.email.split('@')[0] || session.user.displayName
+    : null
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E2DEC9] bg-[#F7F5EE]/95 backdrop-blur-xs">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur-md">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           {inStageView ? (
             <TactileButton
               onClick={onGoHome}
-              className="rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-bold text-[#0F172A] shadow-2xs hover:bg-[#ECE8D9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F172A]"
+              className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1220] hover:border-[#00629B] hover:bg-[#EEF6FB]"
             >
               <span>نقشهٔ مسیر</span>
             </TactileButton>
@@ -35,57 +54,94 @@ export function TopHud({
             <BrandLogos variant="header" compact />
           )}
 
-          <div className="hidden text-xs font-bold text-[#0F172A] sm:block">
+          <div className="hidden text-xs font-bold text-[#0B1220] lg:block">
             از الکترون تا{' '}
-            <span dir="ltr" translate="no" className="font-mono text-emerald-700">
+            <span
+              dir="ltr"
+              translate="no"
+              className="font-mono text-[#00629B]"
+            >
               Hello World
             </span>
           </div>
         </div>
 
-        {/* Live PCB Progress Ribbon & Sound Toggle */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2.5 rounded-xl border border-[#E2DEC9] bg-white px-3 py-1.5 shadow-2xs">
-            <span className="text-[11px] font-semibold text-slate-600">
-              پیشرفت
-            </span>
-            <div
-              aria-label={`پیشرفت کلی: ${completedCount} از ${totalStages}`}
-              className="h-2 w-20 overflow-hidden rounded-full bg-slate-200 sm:w-28"
-            >
-              <div
-                className="motion-safe-transition h-full rounded-full bg-gradient-to-l from-emerald-500 to-amber-500 transition-[width] duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <span
-              dir="ltr"
-              className="font-mono text-xs font-bold text-[#0F172A] tabular-nums"
-            >
-              {completedCount}/{totalStages}
-            </span>
-          </div>
+        {/* Navigation, User Chip & Sound */}
+        <div className="flex flex-wrap items-center gap-2">
+          {session ? (
+            <>
+              <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs md:inline-flex">
+                <span className="text-slate-600">پیشرفت</span>
+                <span
+                  dir="ltr"
+                  className="font-mono font-bold text-[#0B1220] tabular-nums"
+                >
+                  {completedCount}/{totalStages}
+                </span>
+              </div>
 
-          <div
-            className="hidden items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900 sm:inline-flex"
-            aria-label={`تعداد نشان‌های کسب‌شده: ${completedCount}`}
-          >
-            <span aria-hidden="true">★</span>
-            <span dir="ltr" className="font-mono tabular-nums">
-              {completedCount}
-            </span>
-            <span>نشان</span>
-          </div>
+              <div
+                className="hidden items-center gap-1 rounded-lg border border-slate-200 bg-[#EEF6FB] px-2.5 py-1.5 text-xs font-semibold text-[#00629B] sm:inline-flex"
+                aria-label={`امتیاز کل: ${totalScore}`}
+              >
+                <span>امتیاز:</span>
+                <span dir="ltr" className="font-mono font-bold tabular-nums">
+                  {totalScore}
+                </span>
+              </div>
+
+              <TactileButton
+                onClick={onOpenLeaderboard}
+                className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1220] hover:border-[#00629B] hover:bg-[#EEF6FB]"
+              >
+                <span>امتیازات</span>
+              </TactileButton>
+
+              <div className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs">
+                <span
+                  title={
+                    isGuest
+                      ? 'حالت مهمان — فقط مرحلهٔ ۱ باز است'
+                      : `اعتبار نشست: حدود ${sessionHoursLeft ?? 48} ساعت باقی‌مانده`
+                  }
+                  dir={isGuest ? 'rtl' : 'ltr'}
+                  className={`max-w-24 truncate font-semibold ${
+                    isGuest ? 'text-amber-700' : 'font-mono text-[#0B1220]'
+                  }`}
+                >
+                  {userLabel}
+                </span>
+
+                {isGuest ? (
+                  <TactileButton
+                    onClick={onOpenUpgradeModal}
+                    className="min-h-8 rounded-md bg-[#00629B] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#004E7C]"
+                  >
+                    ورود با جیمیل
+                  </TactileButton>
+                ) : (
+                  <TactileButton
+                    onClick={onSignOut}
+                    className="min-h-8 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                  >
+                    خروج
+                  </TactileButton>
+                )}
+              </div>
+            </>
+          ) : null}
 
           <TactileButton
             silent
             onClick={onToggleSound}
-            aria-label={soundEnabled ? 'قطع صدای آزمایشگاه' : 'روشن کردن صدای آزمایشگاه'}
+            aria-label={
+              soundEnabled ? 'قطع صدای آزمایشگاه' : 'روشن کردن صدای آزمایشگاه'
+            }
             aria-pressed={soundEnabled}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F172A] ${
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border ${
               soundEnabled
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                : 'border-[#CBD5E1] bg-white text-slate-500 hover:bg-slate-50'
+                ? 'border-[#00629B]/30 bg-[#EEF6FB] text-[#00629B] hover:border-[#00629B]'
+                : 'border-slate-300 bg-white text-slate-500 hover:bg-slate-50'
             }`}
           >
             {soundEnabled ? (
@@ -121,6 +177,17 @@ export function TopHud({
             )}
           </TactileButton>
         </div>
+      </div>
+
+      {/* Razor-thin 2px IEEE Blue progress line integrated along header bottom */}
+      <div
+        aria-hidden="true"
+        className="h-[2px] w-full bg-slate-200/70"
+      >
+        <div
+          className="motion-safe-transition h-full bg-[#00629B] transition-[width] duration-300"
+          style={{ width: `${progressPct}%` }}
+        />
       </div>
     </header>
   )

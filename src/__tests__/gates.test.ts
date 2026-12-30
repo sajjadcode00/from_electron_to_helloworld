@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   NAND_AND_PRESET,
+  NAND_MIN_GATE_BUDGETS,
   NAND_NOT_PRESET,
   NAND_OR_PRESET,
   evalGate,
@@ -44,6 +45,16 @@ describe('Stage 3 — logic gates, NAND universality & DAG cycle detection', () 
     expect(orRes.ok).toBe(true)
     expect(orRes.passed).toBe(true)
     expect(orRes.totalRows).toBe(4)
+
+    expect(NAND_NOT_PRESET.nodes.length).toBeLessThanOrEqual(
+      NAND_MIN_GATE_BUDGETS.NOT,
+    )
+    expect(NAND_AND_PRESET.nodes.length).toBeLessThanOrEqual(
+      NAND_MIN_GATE_BUDGETS.AND,
+    )
+    expect(NAND_OR_PRESET.nodes.length).toBeLessThanOrEqual(
+      NAND_MIN_GATE_BUDGETS.OR,
+    )
   })
 
   it('rejects non-NAND gates in NAND-only verification', () => {

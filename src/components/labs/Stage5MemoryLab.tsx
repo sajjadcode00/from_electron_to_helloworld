@@ -16,7 +16,8 @@ type MemoryTab = 'sr' | 'dff' | 'reg8'
 interface Stage5MemoryLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
-  readonly onComplete: () => void
+  readonly onMistake: () => void
+  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
 }
 
 interface WaveformSample {
@@ -41,6 +42,7 @@ const BYTE_PRESETS: readonly { readonly label: string; readonly value: number }[
 export function Stage5MemoryLab({
   isCompleted,
   onMission,
+  onMistake,
   onComplete,
 }: Stage5MemoryLabProps) {
   const [tab, setTab] = useState<MemoryTab>('sr')
@@ -65,17 +67,18 @@ export function Stage5MemoryLab({
     { clk: 0, d: 0, q: 0 },
     { clk: 0, d: 1, q: 0 },
   ])
-  const [seenEdgeLatch, setSeenEdgeLatch] = useState(false)
 
-  // 8-Bit Register state
+  // 8-Bit Register state + State-Retention Challenge
   const [regInput, setRegInput] = useState(0x48)
   const [regWe, setRegWe] = useState<Bit>(1)
   const [regState, setRegState] = useState<Register8BitState>({
     value: 0,
     prevClk: 0,
   })
+  const [seenTargetLoaded, setSeenTargetLoaded] = useState(false)
+  const [seenRetentionProof, setSeenRetentionProof] = useState(false)
   const [regEventText, setRegEventText] = useState<string>(
-    'Write Enable فعال است؛ پالس CLK ↑ بزنید.',
+    'گام ۱: بایت 0x48 را با WE=1 ذخیره کنید؛ گام ۲: ورودی را عوض کنید و با WE=0 کلاک بزنید.',
   )
 
   const handleSrToggle = (which: 'S' | 'R') => {
@@ -85,6 +88,9 @@ export function Stage5MemoryLab({
 
     if (nextRes.status === 'invalid_forbidden') {
       playForbiddenBuzz()
+      if (seenForbidden) {
+        onMistake()
+      }
       setSeenForbidden(true)
     } else {
       playClick()
@@ -121,7 +127,6 @@ export function Stage5MemoryLab({
     const falling = stepDFlipFlop(rising.nextState, dffInputD, 0, 0)
     setDffState(falling.nextState)
     pushWaveform({ clk: 1, d: dffInputD, q: rising.nextState.q })
-    setSeenEdgeLatch(true)
     playWireSnap()
     setDffEventText(
       `لبهٔ بالارونده (0 → 1): مقدار D=${dffInputD} در Q=${rising.nextState.q} قفل شد.`,
@@ -152,17 +157,32 @@ export function Stage5MemoryLab({
     )
     setRegState(falling.nextState)
     if (rising.event === 'loaded') {
-      setSeenEdgeLatch(true)
       playWireSnap()
-      setRegEventText(
-        `WE=1 در لبهٔ CLK ↑: بایت 0x${rising.nextState.value
-          .toString(16)
-          .toUpperCase()
-          .padStart(2, '0')} در رجیستر ذخیره شد.`,
-      )
+      if (rising.nextState.value === 0x48) {
+        setSeenTargetLoaded(true)
+        setRegEventText(
+          'عالی! 0x48 ذخیره شد. حالا ورودی را عوض کنید، WE را 0 بگذارید و دوباره CLK ↑ بزنید!',
+        )
+      } else {
+        setRegEventText(
+          `WE=1 در لبهٔ CLK ↑: بایت 0x${rising.nextState.value
+            .toString(16)
+            .toUpperCase()
+            .padStart(2, '0')} در رجیستر ذخیره شد.`,
+        )
+      }
     } else {
       playClick()
-      setRegEventText('WE=0 است؛ لبهٔ کلاک مقدار قبلی رجیستر را دست‌نخورده نگه داشت.')
+      if (regState.value === 0x48 && regInput !== 0x48) {
+        setSeenRetentionProof(true)
+        setRegEventText(
+          'آفرین! ثبات با WE=0 در برابر تغییر گذرگاه ورودی مقاومت کرد و 0x48 را حفظ نمود.',
+        )
+      } else {
+        setRegEventText(
+          'WE=0 است؛ لبهٔ کلاک مقدار قبلی رجیستر را دست‌نخورده نگه داشت.',
+        )
+      }
     }
   }
 
@@ -175,15 +195,23 @@ export function Stage5MemoryLab({
   useEffect(() => {
     if (seenSet && seenReset) onMission('sr-set-reset')
     if (seenForbidden) onMission('sr-forbidden')
-    if (seenEdgeLatch) onMission('edge-latch')
-    if (seenSet && seenReset && seenForbidden && seenEdgeLatch && !isCompleted) {
-      onComplete()
+    if (seenTargetLoaded && seenRetentionProof) onMission('reg-retention')
+    if (
+      seenSet &&
+      seenReset &&
+      seenForbidden &&
+      seenTargetLoaded &&
+      seenRetentionProof &&
+      !isCompleted
+    ) {
+      onComplete({ precisionAchieved: true })
     }
   }, [
     seenSet,
     seenReset,
     seenForbidden,
-    seenEdgeLatch,
+    seenTargetLoaded,
+    seenRetentionProof,
     isCompleted,
     onMission,
     onComplete,
@@ -218,14 +246,14 @@ export function Stage5MemoryLab({
   return (
     <section
       aria-label="آزمایشگاه مرحلهٔ پنجم: حافظه، لچ و کلاک"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-sm"
+      className="overflow-hidden rounded-2xl border border-[#1E293B] bg-[#0B1220] text-slate-100 shadow-sm"
     >
       {/* Header & Sliding Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131C2E] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1E293B] bg-[#0F172A] px-5 py-3">
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="h-2.5 w-2.5 rounded-full bg-cyan-400"
+            className="h-2 w-2 rounded-full bg-[#38BDF8]"
           />
           <h2 className="text-sm font-bold text-white sm:text-base">
             آزمایشگاه حافظه و هم‌زمان‌سازی کلاک
@@ -238,22 +266,22 @@ export function Stage5MemoryLab({
             items={MEMORY_TABS}
             value={tab}
             onChange={setTab}
-            pillClassName="bg-cyan-600"
+            pillClassName="bg-[#00629B]"
           />
         </div>
       </div>
 
       {/* Tab 1: SR Latch */}
       {tab === 'sr' ? (
-        <div className="grid gap-6 p-5 lg:grid-cols-[1.3fr_1fr] lg:p-6">
-          <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+        <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1.3fr_1fr] lg:p-6">
+          <div className="bench-grid rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
               <span>لچ NOR متقاطع (Active-High S &amp; R)</span>
               <span
                 dir="ltr"
                 className={`font-mono font-bold ${
                   srResult.status === 'invalid_forbidden'
-                    ? 'text-rose-400'
+                    ? 'text-red-400'
                     : 'text-emerald-300'
                 }`}
               >
@@ -274,7 +302,7 @@ export function Stage5MemoryLab({
                 x2="195"
                 y2="62"
                 stroke={srR === 1 ? '#F59E0B' : '#475569'}
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
               <line
                 x1="70"
@@ -282,7 +310,7 @@ export function Stage5MemoryLab({
                 x2="195"
                 y2="188"
                 stroke={srS === 1 ? '#10B981' : '#475569'}
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
 
               {/* Cross-coupled feedback paths */}
@@ -290,13 +318,13 @@ export function Stage5MemoryLab({
                 d="M 330 75 L 385 75 L 385 125 L 155 145 L 155 166 L 195 166"
                 fill="none"
                 stroke={srResult.q === 1 ? '#10B981' : '#475569'}
-                strokeWidth="3"
+                strokeWidth="2"
               />
               <path
                 d="M 330 175 L 365 175 L 365 110 L 155 100 L 155 84 L 195 84"
                 fill="none"
-                stroke={srResult.qBar === 1 ? '#22D3EE' : '#475569'}
-                strokeWidth="3"
+                stroke={srResult.qBar === 1 ? '#38BDF8' : '#475569'}
+                strokeWidth="2"
               />
 
               {/* Output Wires */}
@@ -306,15 +334,15 @@ export function Stage5MemoryLab({
                 x2="475"
                 y2="75"
                 stroke={srResult.q === 1 ? '#10B981' : '#475569'}
-                strokeWidth="4"
+                strokeWidth="2.25"
               />
               <line
                 x1="330"
                 y1="175"
                 x2="475"
                 y2="175"
-                stroke={srResult.qBar === 1 ? '#22D3EE' : '#475569'}
-                strokeWidth="4"
+                stroke={srResult.qBar === 1 ? '#38BDF8' : '#475569'}
+                strokeWidth="2.25"
               />
 
               {/* Top NOR (Reset -> Q) */}
@@ -323,22 +351,22 @@ export function Stage5MemoryLab({
                 y="45"
                 width="125"
                 height="58"
-                rx="12"
-                fill="#131C2E"
+                rx="10"
+                fill="#0B1220"
                 stroke={
                   srResult.status === 'invalid_forbidden'
                     ? '#EF4444'
                     : '#38BDF8'
                 }
-                strokeWidth="2.5"
+                strokeWidth="1.75"
               />
               <circle
                 cx="326"
                 cy="74"
                 r="5"
-                fill="#131C2E"
+                fill="#0B1220"
                 stroke="#38BDF8"
-                strokeWidth="2"
+                strokeWidth="1.75"
               />
               <text
                 x="257"
@@ -358,22 +386,22 @@ export function Stage5MemoryLab({
                 y="147"
                 width="125"
                 height="58"
-                rx="12"
-                fill="#131C2E"
+                rx="10"
+                fill="#0B1220"
                 stroke={
                   srResult.status === 'invalid_forbidden'
                     ? '#EF4444'
                     : '#38BDF8'
                 }
-                strokeWidth="2.5"
+                strokeWidth="1.75"
               />
               <circle
                 cx="326"
                 cy="176"
                 r="5"
-                fill="#131C2E"
+                fill="#0B1220"
                 stroke="#38BDF8"
-                strokeWidth="2"
+                strokeWidth="1.75"
               />
               <text
                 x="257"
@@ -417,8 +445,8 @@ export function Stage5MemoryLab({
                 y="53"
                 width="74"
                 height="44"
-                rx="10"
-                fill={srResult.q === 1 ? '#064E3B' : '#131C2E'}
+                rx="8"
+                fill={srResult.q === 1 ? '#064E3B' : '#0B1220'}
                 stroke={
                   srResult.status === 'invalid_forbidden'
                     ? '#EF4444'
@@ -426,7 +454,7 @@ export function Stage5MemoryLab({
                       ? '#10B981'
                       : '#64748B'
                 }
-                strokeWidth="2"
+                strokeWidth="1.75"
               />
               <text
                 x="512"
@@ -445,16 +473,16 @@ export function Stage5MemoryLab({
                 y="153"
                 width="74"
                 height="44"
-                rx="10"
-                fill={srResult.qBar === 1 ? '#083344' : '#131C2E'}
+                rx="8"
+                fill={srResult.qBar === 1 ? '#082F49' : '#0B1220'}
                 stroke={
                   srResult.status === 'invalid_forbidden'
                     ? '#EF4444'
                     : srResult.qBar === 1
-                      ? '#22D3EE'
+                      ? '#38BDF8'
                       : '#64748B'
                 }
-                strokeWidth="2"
+                strokeWidth="1.75"
               />
               <text
                 x="512"
@@ -471,7 +499,7 @@ export function Stage5MemoryLab({
           </div>
 
           <div className="space-y-4">
-            <div className="space-y-3 rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+            <div className="space-y-3 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
               <div className="text-xs font-bold text-slate-200">
                 ورودی‌های S (Set) و R (Reset) را آزمایش کنید:
               </div>
@@ -480,10 +508,10 @@ export function Stage5MemoryLab({
                   dir="ltr"
                   aria-pressed={srS === 1}
                   onClick={() => handleSrToggle('S')}
-                  className={`flex-1 rounded-xl border py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                  className={`min-h-11 flex-1 rounded-lg border py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                     srS === 1
-                      ? 'border-emerald-400 bg-emerald-950 text-emerald-200'
-                      : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                      ? 'border-emerald-400 bg-emerald-950/70 text-emerald-200'
+                      : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                   }`}
                 >
                   S = {srS}
@@ -492,10 +520,10 @@ export function Stage5MemoryLab({
                   dir="ltr"
                   aria-pressed={srR === 1}
                   onClick={() => handleSrToggle('R')}
-                  className={`flex-1 rounded-xl border py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
+                  className={`min-h-11 flex-1 rounded-lg border py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                     srR === 1
-                      ? 'border-amber-400 bg-amber-950 text-amber-200'
-                      : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                      ? 'border-amber-400 bg-amber-950/60 text-amber-200'
+                      : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                   }`}
                 >
                   R = {srR}
@@ -506,9 +534,9 @@ export function Stage5MemoryLab({
             {srResult.status === 'invalid_forbidden' ? (
               <div
                 role="alert"
-                className="animate-pulse-warning rounded-xl border border-rose-500/70 bg-rose-950/70 p-4 text-xs leading-6 text-rose-100"
+                className="animate-pulse-warning rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-xs leading-6 text-red-100"
               >
-                <strong className="block text-sm text-rose-300">
+                <strong className="block text-sm text-red-300">
                   حالت ممنوع (Forbidden State: S=1, R=1)!
                 </strong>
                 در لچ NOR فعال‌بالا وقتی هم‌زمان هم Set و هم Reset برابر{' '}
@@ -535,7 +563,7 @@ export function Stage5MemoryLab({
                 می‌دهد!
               </div>
             ) : (
-              <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-4 text-xs leading-6 text-slate-300">
+              <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4 text-xs leading-6 text-slate-300">
                 حالت فعلی:{' '}
                 <strong className="text-emerald-300">
                   {srResult.status === 'set'
@@ -552,8 +580,8 @@ export function Stage5MemoryLab({
 
       {/* Tab 2: D Flip-Flop */}
       {tab === 'dff' ? (
-        <div className="grid gap-6 p-5 lg:grid-cols-[1.35fr_1fr] lg:p-6">
-          <div className="space-y-4 rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+        <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[1.35fr_1fr] lg:p-6">
+          <div className="bench-grid space-y-4 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <svg
               viewBox="0 0 560 215"
               className="h-auto w-full select-none"
@@ -566,7 +594,7 @@ export function Stage5MemoryLab({
                 x2="205"
                 y2="72"
                 stroke={dffInputD === 1 ? '#10B981' : '#475569'}
-                strokeWidth="4"
+                strokeWidth="2.25"
               />
               <text
                 x="48"
@@ -586,7 +614,7 @@ export function Stage5MemoryLab({
                 x2="205"
                 y2="145"
                 stroke="#F59E0B"
-                strokeWidth="3.5"
+                strokeWidth="2.25"
               />
               <text
                 x="48"
@@ -605,16 +633,16 @@ export function Stage5MemoryLab({
                 y="38"
                 width="160"
                 height="138"
-                rx="14"
-                fill="#131C2E"
+                rx="10"
+                fill="#0B1220"
                 stroke="#38BDF8"
-                strokeWidth="2.5"
+                strokeWidth="1.75"
               />
               <polygon
                 points="205,135 222,145 205,155"
                 fill="none"
                 stroke="#F59E0B"
-                strokeWidth="2.5"
+                strokeWidth="2"
               />
               <text
                 x="285"
@@ -644,17 +672,17 @@ export function Stage5MemoryLab({
                 x2="465"
                 y2="75"
                 stroke={dffState.q === 1 ? '#10B981' : '#475569'}
-                strokeWidth="4"
+                strokeWidth="2.25"
               />
               <rect
                 x="465"
                 y="53"
                 width="70"
                 height="44"
-                rx="10"
-                fill={dffState.q === 1 ? '#064E3B' : '#131C2E'}
+                rx="8"
+                fill={dffState.q === 1 ? '#064E3B' : '#0B1220'}
                 stroke={dffState.q === 1 ? '#10B981' : '#64748B'}
-                strokeWidth="2"
+                strokeWidth="1.75"
               />
               <text
                 x="500"
@@ -670,10 +698,10 @@ export function Stage5MemoryLab({
             </svg>
 
             {/* 8-Tick Mini Timing Diagram */}
-            <div className="rounded-xl border border-slate-800 bg-[#131C2E] p-3">
+            <div className="rounded-xl border border-[#1E293B] bg-[#0B1220] p-3">
               <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
                 <span>نمودار زمانی ۸ تیک اخیر (Timing Diagram)</span>
-                <span dir="ltr" className="font-mono text-cyan-300">
+                <span dir="ltr" className="font-mono text-sky-300">
                   CLK / D / Q
                 </span>
               </div>
@@ -696,13 +724,13 @@ export function Stage5MemoryLab({
                   d={buildWavePath((s) => s.clk, 30)}
                   fill="none"
                   stroke="#F59E0B"
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                 />
 
                 <text
                   x="24"
                   y="60"
-                  fill="#22D3EE"
+                  fill="#38BDF8"
                   fontSize="11"
                   fontFamily="monospace"
                 >
@@ -711,8 +739,8 @@ export function Stage5MemoryLab({
                 <path
                   d={buildWavePath((s) => s.d, 64)}
                   fill="none"
-                  stroke="#22D3EE"
-                  strokeWidth="2.5"
+                  stroke="#38BDF8"
+                  strokeWidth="2"
                 />
 
                 <text
@@ -728,21 +756,21 @@ export function Stage5MemoryLab({
                   d={buildWavePath((s) => s.q, 98)}
                   fill="none"
                   stroke="#10B981"
-                  strokeWidth="2.5"
+                  strokeWidth="2"
                 />
               </svg>
             </div>
           </div>
 
           <div className="space-y-4">
-            <div className="space-y-3 rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+            <div className="space-y-3 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
               <TactileButton
                 dir="ltr"
                 onClick={handleDffToggleD}
-                className={`w-full rounded-xl border py-2.5 font-mono text-sm font-bold ${
+                className={`min-h-11 w-full rounded-lg border py-2.5 font-mono text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   dffInputD === 1
-                    ? 'border-cyan-400 bg-cyan-950 text-cyan-200'
-                    : 'border-slate-700 bg-[#0B1220] text-slate-300'
+                    ? 'border-[#38BDF8] bg-[#00629B]/40 text-sky-200'
+                    : 'border-[#1E293B] bg-[#0B1220] text-slate-300'
                 }`}
               >
                 Toggle Input D = {dffInputD}
@@ -751,7 +779,7 @@ export function Stage5MemoryLab({
               <TactileButton
                 dir="ltr"
                 onClick={handleDffClockPulse}
-                className="w-full rounded-xl bg-amber-500 py-3 font-mono text-sm font-extrabold text-slate-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                className="min-h-11 w-full rounded-lg bg-amber-500 py-3 font-mono text-sm font-extrabold text-slate-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
               >
                 Clock Pulse (CLK ↑)
               </TactileButton>
@@ -759,7 +787,7 @@ export function Stage5MemoryLab({
               <TactileButton
                 dir="ltr"
                 onClick={handleDffReset}
-                className="w-full rounded-xl border border-slate-600 bg-[#0B1220] py-2 font-mono text-xs font-semibold text-slate-300 hover:border-rose-400 hover:text-rose-200"
+                className="min-h-11 w-full rounded-lg border border-slate-700 bg-[#0B1220] py-2 font-mono text-xs font-semibold text-slate-300 hover:border-red-400 hover:text-red-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
               >
                 Async Reset (Q ← 0)
               </TactileButton>
@@ -768,7 +796,7 @@ export function Stage5MemoryLab({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-slate-800 bg-[#131C2E] p-4 text-xs leading-6 text-slate-200"
+              className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4 text-xs leading-6 text-slate-200"
             >
               {dffEventText}
             </div>
@@ -778,18 +806,18 @@ export function Stage5MemoryLab({
 
       {/* Tab 3: 8-Bit Register */}
       {tab === 'reg8' ? (
-        <div className="space-y-5 p-5 lg:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#131C2E] p-4">
+        <div className="space-y-4 p-4 sm:p-5 lg:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
             <div className="flex flex-wrap items-center gap-2">
               {BYTE_PRESETS.map((preset) => (
                 <TactileButton
                   key={preset.label}
                   dir="ltr"
                   onClick={() => setRegInput(preset.value)}
-                  className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-semibold ${
+                  className={`min-h-11 rounded-lg border px-3 py-2 font-mono text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                     regInput === preset.value
-                      ? 'border-cyan-400 bg-cyan-950 text-cyan-200'
-                      : 'border-slate-700 bg-[#0B1220] text-slate-300 hover:border-slate-500'
+                      ? 'border-[#38BDF8] bg-[#00629B]/40 text-sky-200'
+                      : 'border-[#1E293B] bg-[#0B1220] text-slate-300 hover:border-slate-600'
                   }`}
                 >
                   {preset.label}
@@ -802,10 +830,10 @@ export function Stage5MemoryLab({
                 dir="ltr"
                 aria-pressed={regWe === 1}
                 onClick={() => setRegWe((p) => (p === 1 ? 0 : 1))}
-                className={`rounded-xl border px-3 py-2 font-mono text-xs font-bold ${
+                className={`min-h-11 rounded-lg border px-3 py-2 font-mono text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                   regWe === 1
-                    ? 'border-emerald-400 bg-emerald-950 text-emerald-200'
-                    : 'border-slate-600 bg-[#0B1220] text-slate-400'
+                    ? 'border-emerald-400 bg-emerald-950/70 text-emerald-200'
+                    : 'border-slate-700 bg-[#0B1220] text-slate-400'
                 }`}
               >
                 WE = {regWe}
@@ -814,7 +842,7 @@ export function Stage5MemoryLab({
               <TactileButton
                 dir="ltr"
                 onClick={handleRegClockPulse}
-                className="rounded-xl bg-amber-500 px-4 py-2 font-mono text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+                className="min-h-11 rounded-lg bg-amber-500 px-4 py-2 font-mono text-xs font-extrabold text-slate-950 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
               >
                 CLK ↑ Latch
               </TactileButton>
@@ -822,21 +850,21 @@ export function Stage5MemoryLab({
               <TactileButton
                 dir="ltr"
                 onClick={handleRegReset}
-                className="rounded-xl border border-slate-600 bg-[#0B1220] px-3 py-2 font-mono text-xs text-slate-300 hover:border-rose-400"
+                className="min-h-11 rounded-lg border border-slate-700 bg-[#0B1220] px-3 py-2 font-mono text-xs text-slate-300 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]"
               >
                 Reset
               </TactileButton>
             </div>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {/* Input Bus 8 Bits */}
-            <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+            <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
               <div className="mb-3 flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-200">
                   ورودی ۸ بیتی (Data Bus)
                 </span>
-                <span dir="ltr" className="font-mono font-bold text-cyan-300 tabular-nums">
+                <span dir="ltr" className="font-mono font-bold text-sky-300 tabular-nums">
                   0x{regInput.toString(16).toUpperCase().padStart(2, '0')} ({regInput})
                 </span>
               </div>
@@ -848,10 +876,10 @@ export function Stage5MemoryLab({
                       key={bitPos}
                       aria-label={`تغییر بیت ورودی ${bitPos}`}
                       onClick={() => setRegInput((prev) => prev ^ (1 << bitPos))}
-                      className={`rounded-lg border py-2 font-mono text-xs font-bold tabular-nums ${
+                      className={`min-h-11 rounded-lg border py-2 font-mono text-xs font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] ${
                         bit === 1
-                          ? 'border-cyan-400 bg-cyan-950 text-cyan-200'
-                          : 'border-slate-700 bg-[#131C2E] text-slate-400'
+                          ? 'border-[#38BDF8] bg-[#00629B]/40 text-sky-200'
+                          : 'border-[#1E293B] bg-[#0B1220] text-slate-400'
                       }`}
                     >
                       <span className="block text-[10px] text-slate-400">
@@ -865,7 +893,7 @@ export function Stage5MemoryLab({
             </div>
 
             {/* Stored Register Q7..Q0 */}
-            <div className="rounded-xl border border-slate-800 bg-[#0B1220] p-4">
+            <div className="rounded-xl border border-[#1E293B] bg-[#0F172A] p-4">
               <div className="mb-3 flex items-center justify-between text-xs">
                 <span className="font-bold text-slate-200">
                   مقدار ذخیره‌شده در ثبات (Q7..Q0)
@@ -886,8 +914,8 @@ export function Stage5MemoryLab({
                       key={bitPos}
                       className={`rounded-lg border py-2 text-center font-mono text-xs font-bold tabular-nums ${
                         bit === 1
-                          ? 'border-emerald-400 bg-emerald-950 text-emerald-300'
-                          : 'border-slate-800 bg-[#131C2E] text-slate-500'
+                          ? 'border-emerald-400 bg-emerald-950/70 text-emerald-300'
+                          : 'border-[#1E293B] bg-[#0B1220] text-slate-500'
                       }`}
                     >
                       <span className="block text-[10px] text-slate-400">
@@ -904,7 +932,7 @@ export function Stage5MemoryLab({
           <div
             role="status"
             aria-live="polite"
-            className="rounded-xl border border-slate-800 bg-[#131C2E] px-4 py-2.5 text-xs text-slate-200"
+            className="rounded-xl border border-[#1E293B] bg-[#0F172A] px-4 py-2.5 text-xs text-slate-200"
           >
             {regEventText}
           </div>

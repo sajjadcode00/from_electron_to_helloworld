@@ -80,5 +80,13 @@ describe('Stage 5 — SR Latch, D Flip-Flop & 8-Bit Register', () => {
     const cleared = stepRegister8Bit(loaded.nextState, 72, 1, 1, 1)
     expect(cleared.event).toBe('reset')
     expect(cleared.nextState.value).toBe(0)
+
+    // Stage 5 state-retention proof: load 0x48 (72), change input to 0xFF with WE=0, pulse CLK
+    const r0 = stepRegister8Bit({ value: 0, prevClk: 0 }, 0x48, 1, 1, 0)
+    expect(r0.nextState.value).toBe(0x48)
+    const r1 = stepRegister8Bit(r0.nextState, 0xff, 0, 0, 0)
+    const r2 = stepRegister8Bit(r1.nextState, 0xff, 0, 1, 0)
+    expect(r2.event).toBe('hold')
+    expect(r2.nextState.value).toBe(0x48)
   })
 })

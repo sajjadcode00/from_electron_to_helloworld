@@ -60,14 +60,14 @@ export function BrandLogos({
           {variant === 'header' && idx > 0 ? (
             <span
               aria-hidden="true"
-              className="h-7 w-px shrink-0 bg-slate-300/70 sm:h-9"
+              className="h-7 w-px shrink-0 bg-slate-200 sm:h-8"
             />
           ) : null}
 
           <div
             className={
               logo.needsWhitePlate
-                ? 'inline-flex shrink-0 items-center justify-center rounded-lg border border-[#E2DEC9] bg-white px-2 py-1 shadow-2xs'
+                ? 'inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white px-2 py-1'
                 : 'inline-flex shrink-0 items-center justify-center rounded-lg px-1 py-0.5'
             }
           >
@@ -78,8 +78,8 @@ export function BrandLogos({
               height={compact ? Math.round(logo.height * 0.8) : logo.height}
               className={
                 compact
-                  ? 'h-7 w-auto max-w-[110px] object-contain sm:h-8'
-                  : 'h-8 w-auto max-w-[120px] object-contain sm:h-11 sm:max-w-[140px]'
+                  ? 'h-7 w-auto max-w-[104px] object-contain sm:h-8'
+                  : 'h-8 w-auto max-w-[116px] object-contain sm:h-10 sm:max-w-[136px]'
               }
               onError={() => {
                 setFailedIds((prev) =>
