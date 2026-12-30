@@ -13,6 +13,8 @@ interface TopHudProps {
   readonly onToggleSound: () => void
   readonly onGoHome: () => void
   readonly onOpenLeaderboard: () => void
+  readonly onOpenRulesPrivacy: () => void
+  readonly onOpenProfile: () => void
   readonly onOpenUpgradeModal: () => void
   readonly onSignOut: () => void
 }
@@ -28,6 +30,8 @@ export function TopHud({
   onToggleSound,
   onGoHome,
   onOpenLeaderboard,
+  onOpenRulesPrivacy,
+  onOpenProfile,
   onOpenUpgradeModal,
   onSignOut,
 }: TopHudProps) {
@@ -36,7 +40,7 @@ export function TopHud({
   const userLabel = session
     ? isGuest
       ? 'مهمان'
-      : session.user.email.split('@')[0] || session.user.displayName
+      : session.user.displayName || session.user.email.split('@')[0]
     : null
 
   return (
@@ -66,8 +70,16 @@ export function TopHud({
           </div>
         </div>
 
-        {/* Navigation, User Chip & Sound */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Navigation, User Chip, Rules & Sound */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <TactileButton
+            onClick={onOpenRulesPrivacy}
+            className="min-h-10 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:border-[#00629B] hover:bg-[#EEF6FB] hover:text-[#00629B]"
+          >
+            <span className="hidden sm:inline">قوانین و حریم خصوصی</span>
+            <span className="sm:hidden">قوانین</span>
+          </TactileButton>
+
           {session ? (
             <>
               <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs md:inline-flex">
@@ -97,35 +109,39 @@ export function TopHud({
                 <span>امتیازات</span>
               </TactileButton>
 
-              <div className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs">
-                <span
-                  title={
-                    isGuest
-                      ? 'حالت مهمان — فقط مرحلهٔ ۱ باز است'
-                      : `اعتبار نشست: حدود ${sessionHoursLeft ?? 48} ساعت باقی‌مانده`
-                  }
-                  dir={isGuest ? 'rtl' : 'ltr'}
-                  className={`max-w-24 truncate font-semibold ${
-                    isGuest ? 'text-amber-700' : 'font-mono text-[#0B1220]'
-                  }`}
-                >
-                  {userLabel}
-                </span>
-
+              <div className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs">
                 {isGuest ? (
-                  <TactileButton
-                    onClick={onOpenUpgradeModal}
-                    className="min-h-8 rounded-md bg-[#00629B] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#004E7C]"
-                  >
-                    ورود با جیمیل
-                  </TactileButton>
+                  <>
+                    <span
+                      title="حالت مهمان — فقط مرحلهٔ ۱ باز است"
+                      className="px-1 font-semibold text-amber-700"
+                    >
+                      مهمان
+                    </span>
+                    <TactileButton
+                      onClick={onOpenUpgradeModal}
+                      className="min-h-8 rounded-md bg-[#00629B] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#004E7C]"
+                    >
+                      ورود با جیمیل
+                    </TactileButton>
+                  </>
                 ) : (
-                  <TactileButton
-                    onClick={onSignOut}
-                    className="min-h-8 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                  >
-                    خروج
-                  </TactileButton>
+                  <>
+                    <button
+                      type="button"
+                      onClick={onOpenProfile}
+                      title={`پروفایل · اعتبار نشست: حدود ${sessionHoursLeft ?? 48} ساعت`}
+                      className="min-h-8 max-w-28 truncate rounded-md px-1.5 py-1 font-semibold text-[#0B1220] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#00629B]"
+                    >
+                      {userLabel}
+                    </button>
+                    <TactileButton
+                      onClick={onSignOut}
+                      className="min-h-8 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    >
+                      خروج
+                    </TactileButton>
+                  </>
                 )}
               </div>
             </>

@@ -3,6 +3,12 @@ export interface CodeGolfRecord {
   readonly cycles: number
 }
 
+export interface Stage1SolutionPayload {
+  readonly voltageV: number
+  readonly resistanceOhm: number
+  readonly switchClosed: boolean
+}
+
 export interface StageCompletionRecord {
   readonly stageOrder: number
   readonly score: number
@@ -25,6 +31,53 @@ export interface PersistedProgress {
 
 const SOUND_KEY = 'ethw:sound:v1'
 const GUEST_KEY = 'ethw:progress:guest:v1'
+const GUEST_STAGE1_PAYLOAD_KEY = 'ethw:guest_stage1_payload:v1'
+
+export function saveGuestStage1Payload(payload: Stage1SolutionPayload): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return
+    }
+    window.localStorage.setItem(GUEST_STAGE1_PAYLOAD_KEY, JSON.stringify(payload))
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function loadGuestStage1Payload(): Stage1SolutionPayload | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return null
+    }
+    const raw = window.localStorage.getItem(GUEST_STAGE1_PAYLOAD_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<Stage1SolutionPayload>
+    if (
+      typeof parsed.voltageV === 'number' &&
+      typeof parsed.resistanceOhm === 'number' &&
+      typeof parsed.switchClosed === 'boolean'
+    ) {
+      return {
+        voltageV: parsed.voltageV,
+        resistanceOhm: parsed.resistanceOhm,
+        switchClosed: parsed.switchClosed,
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export function clearGuestStage1Payload(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(GUEST_STAGE1_PAYLOAD_KEY)
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function progressKeyForUser(userId: string | null): string {
   if (!userId || userId === 'guest') {
@@ -320,6 +373,66 @@ export function updateBestCodeGolfInProgress(
     ...prev,
     codeGolfBest: candidate,
   }
+}
+
+export function hydrateProgressFromServer(
+  userId: string,
+  serverCompletions: readonly {
+    readonly stageId: number
+    readonly bestScore: number
+    readonly bestTimeSeconds: number
+    readonly hintCount: number
+    readonly mistakeCount: number
+    readonly golfInstructions: number | null
+    readonly golfCycles: number | null
+    readonly updatedAtMs: number
+  }[],
+  orderToStageId: Readonly<Record<number, string>>,
+): PersistedProgress {
+  const base = loadProgressForUser(userId)
+  const nextCompleted = new Set(base.completedStageIds)
+  const nextRecords: Record<string, StageCompletionRecord> = {
+    ...base.stageRecords,
+  }
+  let nextGolf = base.codeGolfBest
+
+  for (const item of serverCompletions) {
+    const slugId = orderToStageId[item.stageId]
+    if (!slugId) continue
+    nextCompleted.add(slugId)
+    nextRecords[slugId] = {
+      stageOrder: item.stageId,
+      score: item.bestScore,
+      elapsedSeconds: item.bestTimeSeconds,
+      hintsUsed: item.hintCount,
+      mistakes: item.mistakeCount,
+      precisionBonus: true,
+      completedAtMs: item.updatedAtMs,
+    }
+    if (
+      item.stageId === 8 &&
+      item.golfInstructions !== null &&
+      item.golfCycles !== null &&
+      (!nextGolf ||
+        item.golfInstructions < nextGolf.instructions ||
+        (item.golfInstructions === nextGolf.instructions &&
+          item.golfCycles < nextGolf.cycles))
+    ) {
+      nextGolf = {
+        instructions: item.golfInstructions,
+        cycles: item.golfCycles,
+      }
+    }
+  }
+
+  const hydrated: PersistedProgress = {
+    ...base,
+    completedStageIds: Array.from(nextCompleted),
+    stageRecords: nextRecords,
+    codeGolfBest: nextGolf,
+  }
+  saveProgressForUser(userId, hydrated)
+  return hydrated
 }
 
 export function computeProgressTotals(progress: PersistedProgress): {

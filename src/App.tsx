@@ -16,6 +16,7 @@ import {
   type StageMissionItem,
 } from './components/StageLayout.tsx'
 import { TopHud } from './components/TopHud.tsx'
+import { TactileButton } from './components/ui/TactileButton.tsx'
 import { Stage1CircuitLab } from './components/labs/Stage1CircuitLab.tsx'
 import { Stage2TransistorLab } from './components/labs/Stage2TransistorLab.tsx'
 import { Stage3GatesLab } from './components/labs/Stage3GatesLab.tsx'
@@ -37,21 +38,32 @@ import {
 import {
   apiClient,
   type AuthSession,
+  type FacultyComparisonRow,
   type LeaderboardEntry,
+  type LeaderboardFilters,
+  type ProfileUpdatePayload,
+  type PublicConfigResponse,
+  type RegisterPayload,
+  type SignInResult,
 } from './services/api.ts'
 import {
+  clearGuestStage1Payload,
   computeProgressTotals,
+  hydrateProgressFromServer,
+  loadGuestStage1Payload,
   loadProgressForUser,
   loadSoundPreference,
   markMissionCompletedInProgress,
   mergeGuestStage1IntoUser,
   recordStageCompletionInProgress,
   resetProgressForUser,
+  saveGuestStage1Payload,
   saveProgressForUser,
   saveSoundPreference,
   updateBestCodeGolfInProgress,
   type CodeGolfRecord,
   type PersistedProgress,
+  type Stage1SolutionPayload,
 } from './state/progress.ts'
 import {
   playClick,
@@ -65,6 +77,15 @@ const CompletionCardModal = lazy(
 )
 const LeaderboardModal = lazy(
   () => import('./components/LeaderboardModal.tsx'),
+)
+const RulesPrivacyModal = lazy(
+  () => import('./components/RulesPrivacyModal.tsx'),
+)
+const ProfileModal = lazy(() => import('./components/ProfileModal.tsx'))
+const AdminPanel = lazy(() => import('./components/AdminPanel.tsx'))
+
+const STAGE_ORDER_TO_ID: Readonly<Record<number, string>> = Object.fromEntries(
+  STAGES.map((s) => [s.order, s.id]),
 )
 
 const STAGE_MISSION_TEMPLATES: Readonly<
@@ -122,10 +143,11 @@ const STAGE_MISSION_TEMPLATES: Readonly<
   ],
 }
 
-/**
- * Isolated 1-second timer readout so ticking does NOT re-render interactive
- * stage workbenches or the rest of the application tree.
- */
+interface OutageBannerState {
+  readonly messageFa: string
+  readonly retryAction?: () => void
+}
+
 function StageTimerChip({
   timerRef,
   active,
@@ -171,6 +193,12 @@ export function App() {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [authReady, setAuthReady] = useState(false)
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false)
+  const [authNetworkErrorFa, setAuthNetworkErrorFa] = useState<string | null>(
+    null,
+  )
+  const [outageBanner, setOutageBanner] = useState<OutageBannerState | null>(
+    null,
+  )
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     loadSoundPreference(),
   )
@@ -180,9 +208,27 @@ export function App() {
   const [selectedOrder, setSelectedOrder] = useState<number | null>(null)
   const [cardModalOpen, setCardModalOpen] = useState(false)
   const [leaderboardOpen, setLeaderboardOpen] = useState(false)
+  const [leaderboardFilters, setLeaderboardFilters] =
+    useState<LeaderboardFilters>({ major: 'all', entryYear: 'all' })
   const [leaderboardEntries, setLeaderboardEntries] = useState<
     readonly LeaderboardEntry[]
   >([])
+  const [leaderboardFaculties, setLeaderboardFaculties] = useState<
+    readonly FacultyComparisonRow[]
+  >([])
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false)
+  const [leaderboardErrorFa, setLeaderboardErrorFa] = useState<string | null>(
+    null,
+  )
+  const [rulesModalState, setRulesModalState] = useState<{
+    readonly open: boolean
+    readonly tab: 'rules' | 'privacy'
+  }>({ open: false, tab: 'rules' })
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [publicConfig, setPublicConfig] = useState<PublicConfigResponse>({
+    status: 'open',
+    notice: '',
+  })
   const [guestModalTargetOrder, setGuestModalTargetOrder] = useState<
     number | null
   >(null)
@@ -191,15 +237,106 @@ export function App() {
   const timerRef = useRef<StageTimerState>(createStageTimer(0))
   const hintsUsedRef = useRef(0)
   const mistakesRef = useRef(0)
+  const verifySessionRef = useRef<() => Promise<AuthSession | null>>(async () => null)
+  const completeStageRef = useRef<
+    (
+      stageId: string,
+      stageOrder: number,
+      options?: {
+        readonly precisionAchieved?: boolean
+        readonly codeGolfBonus?: boolean
+        readonly payload?: unknown
+      },
+    ) => Promise<void>
+  >(async () => {})
 
   useEffect(() => {
     setSoundEnabledState(soundEnabled)
   }, [soundEnabled])
 
-  const refreshLeaderboard = useCallback(async (currentUserId?: string) => {
-    const entries = await apiClient.getLeaderboard(currentUserId)
-    setLeaderboardEntries(entries)
+  const refreshLeaderboard = useCallback(
+    async (
+      currentUserId?: string,
+      nextFilters: LeaderboardFilters = leaderboardFilters,
+    ) => {
+      setLeaderboardLoading(true)
+      setLeaderboardErrorFa(null)
+      try {
+        const res = await apiClient.getLeaderboardWithFaculties(
+          currentUserId,
+          nextFilters,
+        )
+        setLeaderboardEntries(res.entries)
+        setLeaderboardFaculties(res.faculties)
+      } catch (err) {
+        setLeaderboardErrorFa(
+          err instanceof Error
+            ? err.message
+            : 'دریافت جدول امتیازات با خطا مواجه شد.',
+        )
+      } finally {
+        setLeaderboardLoading(false)
+      }
+    },
+    [leaderboardFilters],
+  )
+
+  const syncServerProgress = useCallback(async (userId: string) => {
+    try {
+      const serverProg = await apiClient.getMyProgress()
+      if (serverProg) {
+        const hydrated = hydrateProgressFromServer(
+          userId,
+          serverProg.completions,
+          STAGE_ORDER_TO_ID,
+        )
+        setProgress(hydrated)
+      }
+    } catch {
+      // Keep local snapshot if offline
+    }
   }, [])
+
+  const bootstrapSession = useCallback(async () => {
+    setAuthNetworkErrorFa(null)
+    const [res, cfg] = await Promise.all([
+      apiClient.getSession(),
+      apiClient.getPublicConfig().catch(
+        () => ({ status: 'open', notice: '' }) as PublicConfigResponse,
+      ),
+    ])
+    setPublicConfig(cfg)
+    if (res.networkErrorFa) {
+      setAuthNetworkErrorFa(res.networkErrorFa)
+    }
+    if (res.expired) {
+      setSession(null)
+      setSelectedOrder(null)
+      setSessionExpiredNotice(true)
+      setAuthReady(true)
+      return
+    }
+    if (res.session) {
+      setSession(res.session)
+      if (res.session.user.role !== 'admin') {
+        setProgress(loadProgressForUser(res.session.user.id))
+        if (!res.session.user.isGuest) {
+          await syncServerProgress(res.session.user.id)
+        }
+        void refreshLeaderboard(res.session.user.id)
+      }
+    } else {
+      setSession(null)
+    }
+    setAuthReady(true)
+  }, [refreshLeaderboard, syncServerProgress])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void bootstrapSession()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [bootstrapSession])
 
   const verifySessionOrExpire = useCallback(async () => {
     const res = await apiClient.getSession()
@@ -210,31 +347,18 @@ export function App() {
       setSessionExpiredNotice(true)
       return null
     }
+    if (res.networkErrorFa) {
+      setOutageBanner({
+        messageFa: res.networkErrorFa,
+        retryAction: () => void verifySessionRef.current(),
+      })
+    }
     return res.session
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    const init = async () => {
-      const res = await apiClient.getSession()
-      if (cancelled) return
-      if (res.expired) {
-        setSessionExpiredNotice(true)
-      }
-      if (res.session) {
-        setSession(res.session)
-        setProgress(loadProgressForUser(res.session.user.id))
-        await refreshLeaderboard(res.session.user.id)
-      } else {
-        await refreshLeaderboard(undefined)
-      }
-      setAuthReady(true)
-    }
-    void init()
-    return () => {
-      cancelled = true
-    }
-  }, [refreshLeaderboard])
+    verifySessionRef.current = verifySessionOrExpire
+  }, [verifySessionOrExpire])
 
   useEffect(() => {
     if (!session || session.user.isGuest) {
@@ -258,6 +382,10 @@ export function App() {
 
   useEffect(() => {
     const handleFocus = () => {
+      void apiClient
+        .getPublicConfig()
+        .then((cfg) => setPublicConfig(cfg))
+        .catch(() => {})
       if (session) {
         void verifySessionOrExpire()
       }
@@ -266,7 +394,6 @@ export function App() {
     return () => window.removeEventListener('focus', handleFocus)
   }, [session, verifySessionOrExpire])
 
-  // Pause/resume active stage timer on tab visibility change without triggering parent re-renders
   useEffect(() => {
     if (selectedOrder === null || !session) {
       return
@@ -299,32 +426,55 @@ export function App() {
     [activeUserId],
   )
 
-  const handleSignInGmail = useCallback(
-    async (email: string, displayName: string, password: string) => {
-      const res = await apiClient.signInWithGmail(email, displayName, password)
-      if (!res.ok) {
-        return res
-      }
+  const finalizeAuthenticatedEntry = useCallback(
+    async (authedSession: AuthSession) => {
       setSessionExpiredNotice(false)
-      setSession(res.session)
-      const merged = mergeGuestStage1IntoUser(res.session.user.id)
+      setAuthNetworkErrorFa(null)
+      setOutageBanner(null)
+      setSession(authedSession)
+
+      if (authedSession.user.role === 'admin') {
+        setSelectedOrder(null)
+        setGuestModalTargetOrder(null)
+        return
+      }
+
+      const merged = mergeGuestStage1IntoUser(authedSession.user.id)
       setProgress(merged)
 
-      const stage1Rec = merged.stageRecords['stage-01']
-      if (stage1Rec) {
-        await apiClient.submitStageResult(res.session, {
+      // If guest solved Stage 1 with a valid solution payload, submit it to earn server-verified points
+      const guestStage1Payload = loadGuestStage1Payload()
+      if (guestStage1Payload && apiClient.mode === 'remote-api') {
+        try {
+          await apiClient.startStage(1)
+          const outcome = await apiClient.submitStageSolution(
+            1,
+            guestStage1Payload,
+          )
+          if (outcome.ok) {
+            clearGuestStage1Payload()
+          }
+        } catch {
+          // Keep payload for next retry if server failed temporarily
+        }
+      } else if (merged.stageRecords['stage-01'] && apiClient.mode === 'local-mock') {
+        const s1 = merged.stageRecords['stage-01']
+        await apiClient.submitStageResult(authedSession, {
           stageId: 'stage-01',
           stageOrder: 1,
-          score: stage1Rec.score,
-          elapsedSeconds: stage1Rec.elapsedSeconds,
-          hintsUsed: stage1Rec.hintsUsed,
-          mistakes: stage1Rec.mistakes,
-          precisionBonus: stage1Rec.precisionBonus,
-          completedAtMs: stage1Rec.completedAtMs,
+          score: s1.score,
+          elapsedSeconds: s1.elapsedSeconds,
+          hintsUsed: s1.hintsUsed,
+          mistakes: s1.mistakes,
+          precisionBonus: s1.precisionBonus,
+          completedAtMs: s1.completedAtMs,
         })
       }
 
-      await refreshLeaderboard(res.session.user.id)
+      if (apiClient.mode === 'remote-api') {
+        await syncServerProgress(authedSession.user.id)
+      }
+      await refreshLeaderboard(authedSession.user.id)
 
       if (guestModalTargetOrder !== null) {
         const target = STAGES.find((s) => s.order === guestModalTargetOrder)
@@ -332,22 +482,50 @@ export function App() {
           hintsUsedRef.current = 0
           mistakesRef.current = 0
           timerRef.current = startOrResumeTimer(createStageTimer(0), Date.now())
+          if (apiClient.mode === 'remote-api') {
+            void apiClient.startStage(target.order).catch(() => {})
+          }
           setSelectedOrder(target.order)
         }
         setGuestModalTargetOrder(null)
       }
-      return { ok: true as const }
     },
-    [guestModalTargetOrder, refreshLeaderboard],
+    [guestModalTargetOrder, refreshLeaderboard, syncServerProgress],
+  )
+
+  const handleLogin = useCallback(
+    async (email: string, password: string): Promise<SignInResult> => {
+      const res = await apiClient.loginWithGmail(email, password)
+      if (!res.ok) {
+        return res
+      }
+      await finalizeAuthenticatedEntry(res.session)
+      return res
+    },
+    [finalizeAuthenticatedEntry],
+  )
+
+  const handleRegister = useCallback(
+    async (payload: RegisterPayload): Promise<SignInResult> => {
+      const res = await apiClient.registerWithGmail(payload)
+      if (!res.ok) {
+        return res
+      }
+      await finalizeAuthenticatedEntry(res.session)
+      return res
+    },
+    [finalizeAuthenticatedEntry],
   )
 
   const handleEnterGuest = useCallback(async () => {
     const guestSession = await apiClient.enterGuestMode()
     setSessionExpiredNotice(false)
+    setAuthNetworkErrorFa(null)
+    setOutageBanner(null)
     setSession(guestSession)
     setProgress(loadProgressForUser('guest'))
     setSelectedOrder(null)
-    await refreshLeaderboard(undefined)
+    void refreshLeaderboard(undefined)
   }, [refreshLeaderboard])
 
   const handleSignOut = useCallback(async () => {
@@ -357,12 +535,13 @@ export function App() {
     setSelectedOrder(null)
     setLeaderboardOpen(false)
     setCardModalOpen(false)
+    setProfileOpen(false)
   }, [])
 
   const handleSelectStage = useCallback(
     async (order: number) => {
       const validSession = await verifySessionOrExpire()
-      if (!validSession) {
+      if (!validSession || validSession.user.role === 'admin') {
         return
       }
       if (validSession.user.isGuest && order > 1) {
@@ -378,6 +557,19 @@ export function App() {
       timerRef.current = startOrResumeTimer(createStageTimer(0), Date.now())
       setSelectedOrder(order)
       updateProgress((prev) => ({ ...prev, activeStageId: target.id }))
+
+      if (!validSession.user.isGuest && apiClient.mode === 'remote-api') {
+        void apiClient.startStage(order).catch((err) => {
+          setOutageBanner({
+            messageFa:
+              err instanceof Error
+                ? err.message
+                : 'ارتباط با سرور برای ثبت شروع مرحله برقرار نشد.',
+            retryAction: () => void apiClient.startStage(order),
+          })
+        })
+      }
+
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, behavior: 'auto' })
       }
@@ -422,10 +614,11 @@ export function App() {
       options?: {
         readonly precisionAchieved?: boolean
         readonly codeGolfBonus?: boolean
+        readonly payload?: unknown
       },
     ) => {
       const validSession = await verifySessionOrExpire()
-      if (!validSession) {
+      if (!validSession || validSession.user.role === 'admin') {
         return
       }
 
@@ -433,7 +626,16 @@ export function App() {
       const finalElapsed = getElapsedSeconds(timerRef.current, now)
       timerRef.current = pauseTimer(timerRef.current, now)
 
-      const breakdown = calculateStageScore({
+      if (
+        validSession.user.isGuest &&
+        stageOrder === 1 &&
+        options?.payload &&
+        typeof options.payload === 'object'
+      ) {
+        saveGuestStage1Payload(options.payload as Stage1SolutionPayload)
+      }
+
+      const localBreakdown = calculateStageScore({
         stageOrder,
         elapsedSeconds: finalElapsed,
         hintsUsed: hintsUsedRef.current,
@@ -442,13 +644,62 @@ export function App() {
         codeGolfBonus: options?.codeGolfBonus ?? false,
       })
 
+      let finalScore = localBreakdown.finalScore
+      let finalTime = localBreakdown.elapsedSeconds
+      let finalHints = hintsUsedRef.current
+      let finalMistakes = mistakesRef.current
+      let finalPrecision = localBreakdown.precisionBonus > 0
+
+      if (
+        !validSession.user.isGuest &&
+        apiClient.mode === 'remote-api' &&
+        options?.payload !== undefined
+      ) {
+        const submitRes = await apiClient.submitStageSolution(
+          stageOrder,
+          options.payload,
+        )
+        if (submitRes.expired) {
+          setSession(null)
+          setSelectedOrder(null)
+          setSessionExpiredNotice(true)
+          return
+        }
+        if (submitRes.ok && submitRes.score !== undefined) {
+          setOutageBanner(null)
+          finalScore = submitRes.score
+          finalTime = submitRes.elapsedSeconds ?? finalTime
+          finalHints = submitRes.hintsUsed ?? finalHints
+          finalMistakes = submitRes.mistakes ?? finalMistakes
+          finalPrecision = submitRes.precisionBonus ?? finalPrecision
+        } else if (!submitRes.ok && submitRes.errorFa) {
+          setOutageBanner({
+            messageFa: submitRes.errorFa,
+            retryAction: submitRes.retryable
+              ? () => void completeStageRef.current(stageId, stageOrder, options)
+              : undefined,
+          })
+        }
+      } else if (!validSession.user.isGuest && apiClient.mode === 'local-mock') {
+        await apiClient.submitStageResult(validSession, {
+          stageId,
+          stageOrder,
+          score: finalScore,
+          elapsedSeconds: finalTime,
+          hintsUsed: finalHints,
+          mistakes: finalMistakes,
+          precisionBonus: finalPrecision,
+          completedAtMs: now,
+        })
+      }
+
       const record = {
         stageOrder,
-        score: breakdown.finalScore,
-        elapsedSeconds: breakdown.elapsedSeconds,
-        hintsUsed: hintsUsedRef.current,
-        mistakes: mistakesRef.current,
-        precisionBonus: breakdown.precisionBonus > 0,
+        score: finalScore,
+        elapsedSeconds: finalTime,
+        hintsUsed: finalHints,
+        mistakes: finalMistakes,
+        precisionBonus: finalPrecision,
         completedAtMs: now,
       }
 
@@ -464,21 +715,14 @@ export function App() {
         playStageComplete()
       }
 
-      await apiClient.submitStageResult(validSession, {
-        stageId,
-        stageOrder,
-        score: record.score,
-        elapsedSeconds: record.elapsedSeconds,
-        hintsUsed: record.hintsUsed,
-        mistakes: record.mistakes,
-        precisionBonus: record.precisionBonus,
-        completedAtMs: now,
-      })
-
       await refreshLeaderboard(validSession.user.id)
     },
     [verifySessionOrExpire, refreshLeaderboard],
   )
+
+  useEffect(() => {
+    completeStageRef.current = handleCompleteStage
+  }, [handleCompleteStage])
 
   const handleRecordCodeGolf = useCallback(
     (record: CodeGolfRecord) => {
@@ -503,9 +747,9 @@ export function App() {
     setSelectedOrder(null)
   }, [activeUserId])
 
-  const handleUpdateDisplayName = useCallback(
-    async (nextName: string) => {
-      const updated = await apiClient.updateDisplayName(nextName)
+  const handleUpdateProfile = useCallback(
+    async (payload: ProfileUpdatePayload) => {
+      const updated = await apiClient.updateProfile(payload)
       if (updated) {
         setSession(updated)
         updateProgress((prev) => ({
@@ -516,6 +760,13 @@ export function App() {
       }
     },
     [refreshLeaderboard, updateProgress],
+  )
+
+  const handleUpdateDisplayName = useCallback(
+    async (nextName: string) => {
+      await handleUpdateProfile({ displayName: nextName })
+    },
+    [handleUpdateProfile],
   )
 
   const currentStage = useMemo(
@@ -529,6 +780,14 @@ export function App() {
   const { totalScore, totalTimeSeconds, completedCount } = useMemo(
     () => computeProgressTotals(progress),
     [progress],
+  )
+
+  const missingStageOrders = useMemo(
+    () =>
+      STAGES.filter((s) => !progress.completedStageIds.includes(s.id)).map(
+        (s) => s.order,
+      ),
+    [progress.completedStageIds],
   )
 
   const currentMissions: readonly StageMissionItem[] = useMemo(() => {
@@ -548,6 +807,7 @@ export function App() {
     const onComplete = (opts?: {
       readonly precisionAchieved?: boolean
       readonly codeGolfBonus?: boolean
+      readonly payload?: unknown
     }) => {
       void handleCompleteStage(stageId, stageOrder, opts)
     }
@@ -636,128 +896,275 @@ export function App() {
   }
 
   const isGuest = session?.user.isGuest ?? false
+  const isAdminSession = authReady && session?.user.role === 'admin'
+
+  const competitionBannerText = useMemo(() => {
+    const notice = publicConfig.notice.trim()
+    if (publicConfig.status === 'paused') {
+      return notice
+        ? `مسابقه موقتاً متوقف است — ${notice}`
+        : 'مسابقه موقتاً متوقف است؛ آزمایشگاه‌ها و جدول امتیازات قابل مشاهده هستند اما ثبت امتیاز جدید فعلاً بسته است.'
+    }
+    if (publicConfig.status === 'ended') {
+      return notice
+        ? `مسابقه به پایان رسیده است — ${notice}`
+        : 'مسابقه به پایان رسیده است؛ امکان ثبت امتیاز جدید وجود ندارد اما کارنامه و جدول رتبه‌بندی فعال است.'
+    }
+    return notice
+  }, [publicConfig])
 
   return (
     <div className="flex min-h-screen flex-col justify-between bg-[#F8FAFC] text-[#0B1220]">
-      <TopHud
-        completedCount={completedCount}
-        totalStages={STAGES.length}
-        totalScore={totalScore}
-        soundEnabled={soundEnabled}
-        inStageView={currentStage !== null}
-        session={session}
-        sessionHoursLeft={
-          session && !session.user.isGuest ? sessionHoursLeft : null
-        }
-        onToggleSound={handleToggleSound}
-        onGoHome={handleBackToMap}
-        onOpenLeaderboard={() => {
-          void refreshLeaderboard(session?.user.id)
-          setLeaderboardOpen(true)
-        }}
-        onOpenUpgradeModal={() => setGuestModalTargetOrder(2)}
-        onSignOut={() => void handleSignOut()}
-      />
-
-      <main className="flex flex-1 flex-col">
-        {!authReady ? (
-          <div className="flex flex-1 items-center justify-center py-20 text-sm text-slate-600">
-            در حال بارگذاری نشست…
-          </div>
-        ) : !session ? (
-          <AuthGate
-            expiredNotice={sessionExpiredNotice}
-            onSignInGmail={handleSignInGmail}
-            onEnterGuest={handleEnterGuest}
+      {isAdminSession && session ? (
+        <Suspense
+          fallback={
+            <div className="flex flex-1 items-center justify-center py-20 text-sm text-slate-600">
+              در حال بارگذاری پنل مدیریت…
+            </div>
+          }
+        >
+          <AdminPanel
+            currentUserId={session.user.id}
+            adminEmail={session.user.email}
+            onSettingsUpdated={(cfg) => setPublicConfig(cfg)}
+            onSignOut={() => void handleSignOut()}
           />
-        ) : currentStage ? (
-          <StageLayout
-            key={currentStage.id}
-            stage={currentStage}
+        </Suspense>
+      ) : (
+        <>
+          <TopHud
+            completedCount={completedCount}
             totalStages={STAGES.length}
-            isCompleted={progress.completedStageIds.includes(currentStage.id)}
-            isGuest={isGuest}
-            timerSlot={
-              <StageTimerChip
-                timerRef={timerRef}
-                active={currentStage !== null && session !== null}
-                frozenSeconds={
-                  progress.stageRecords[currentStage.id]?.elapsedSeconds
-                }
-              />
-            }
-            stageScoreRecord={progress.stageRecords[currentStage.id]}
-            missions={currentMissions}
-            onBackToMap={handleBackToMap}
-            onNavigateStage={(order) => void handleSelectStage(order)}
-            onLockedNextClick={(nextOrder) =>
-              setGuestModalTargetOrder(nextOrder)
-            }
-            onHintsRevealedChange={(count) => {
-              hintsUsedRef.current = count
-            }}
-          >
-            {renderWorkbench(currentStage.order, currentStage.id)}
-          </StageLayout>
-        ) : (
-          <JourneyMap
-            stages={STAGES}
-            completedStageIds={progress.completedStageIds}
-            stageRecords={progress.stageRecords}
-            activeStageId={progress.activeStageId}
             totalScore={totalScore}
-            totalTimeSeconds={totalTimeSeconds}
-            isGuest={isGuest}
-            onSelectStage={(order) => void handleSelectStage(order)}
-            onLockedStageClick={(order) => setGuestModalTargetOrder(order)}
-            onOpenCompletionCard={() => setCardModalOpen(true)}
+            soundEnabled={soundEnabled}
+            inStageView={currentStage !== null}
+            session={session}
+            sessionHoursLeft={
+              session && !session.user.isGuest ? sessionHoursLeft : null
+            }
+            onToggleSound={handleToggleSound}
+            onGoHome={handleBackToMap}
             onOpenLeaderboard={() => {
-              void refreshLeaderboard(session.user.id)
+              void refreshLeaderboard(session?.user.id)
               setLeaderboardOpen(true)
             }}
-            onResetProgress={handleResetProgress}
-          />
-        )}
-      </main>
-
-      <GuestGateModal
-        open={guestModalTargetOrder !== null}
-        targetStageOrder={guestModalTargetOrder}
-        onSignInGmail={handleSignInGmail}
-        onClose={() => setGuestModalTargetOrder(null)}
-      />
-
-      <Suspense fallback={null}>
-        {leaderboardOpen ? (
-          <LeaderboardModal
-            key={progress.cardUserName || session?.user.displayName || 'guest'}
-            open={leaderboardOpen}
-            entries={leaderboardEntries}
-            totalStages={STAGES.length}
-            isLocalMock={apiClient.mode === 'local-mock'}
-            isGuest={isGuest}
-            currentDisplayName={
-              progress.cardUserName || session?.user.displayName || ''
+            onOpenRulesPrivacy={() =>
+              setRulesModalState({ open: true, tab: 'rules' })
             }
-            onUpdateDisplayName={handleUpdateDisplayName}
-            onClose={() => setLeaderboardOpen(false)}
+            onOpenProfile={() => setProfileOpen(true)}
+            onOpenUpgradeModal={() => setGuestModalTargetOrder(2)}
+            onSignOut={() => void handleSignOut()}
           />
-        ) : null}
 
-        {cardModalOpen ? (
-          <CompletionCardModal
-            open={cardModalOpen}
-            stages={STAGES}
-            completedStageIds={progress.completedStageIds}
-            codeGolfBest={progress.codeGolfBest}
-            userName={progress.cardUserName || session?.user.displayName || ''}
-            onChangeUserName={(name) =>
-              updateProgress((prev) => ({ ...prev, cardUserName: name }))
-            }
-            onClose={() => setCardModalOpen(false)}
+          {competitionBannerText ? (
+            <div
+              role="status"
+              className={`border-b px-4 py-2.5 text-xs font-semibold ${
+                publicConfig.status === 'ended'
+                  ? 'border-slate-200 bg-slate-100 text-slate-800'
+                  : publicConfig.status === 'paused'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-sky-200 bg-[#EEF6FB] text-[#00629B]'
+              }`}
+            >
+              <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 sm:px-2">
+                <span>{competitionBannerText}</span>
+              </div>
+            </div>
+          ) : null}
+
+          {outageBanner ? (
+            <div
+              role="alert"
+              className="border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-800"
+            >
+              <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 sm:px-2">
+                <span>{outageBanner.messageFa}</span>
+                <div className="flex items-center gap-2">
+                  {outageBanner.retryAction ? (
+                    <TactileButton
+                      onClick={() => {
+                        const action = outageBanner.retryAction
+                        setOutageBanner(null)
+                        action?.()
+                      }}
+                      className="min-h-8 rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                    >
+                      تلاش مجدد
+                    </TactileButton>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label="بستن پیام خطا"
+                    onClick={() => setOutageBanner(null)}
+                    className="min-h-8 rounded-md px-2 py-1 text-red-700 hover:bg-red-100"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <main className="flex flex-1 flex-col">
+            {!authReady ? (
+              <div className="flex flex-1 items-center justify-center py-20 text-sm text-slate-600">
+                در حال بررسی نشست…
+              </div>
+            ) : !session ? (
+              <AuthGate
+                expiredNotice={sessionExpiredNotice}
+                networkErrorFa={authNetworkErrorFa}
+                isLocalMock={apiClient.mode === 'local-mock'}
+                onLogin={handleLogin}
+                onRegister={handleRegister}
+                onEnterGuest={handleEnterGuest}
+                onOpenRulesPrivacy={(tab = 'rules') =>
+                  setRulesModalState({ open: true, tab })
+                }
+                onRetryConnection={() => void bootstrapSession()}
+              />
+            ) : currentStage ? (
+              <StageLayout
+                key={currentStage.id}
+                stage={currentStage}
+                totalStages={STAGES.length}
+                isCompleted={progress.completedStageIds.includes(currentStage.id)}
+                isGuest={isGuest}
+                timerSlot={
+                  <StageTimerChip
+                    timerRef={timerRef}
+                    active={currentStage !== null && session !== null}
+                    frozenSeconds={
+                      progress.stageRecords[currentStage.id]?.elapsedSeconds
+                    }
+                  />
+                }
+                stageScoreRecord={progress.stageRecords[currentStage.id]}
+                completedCount={completedCount}
+                totalScore={totalScore}
+                totalTimeSeconds={totalTimeSeconds}
+                missingStageOrders={missingStageOrders}
+                missions={currentMissions}
+                onBackToMap={handleBackToMap}
+                onNavigateStage={(order) => void handleSelectStage(order)}
+                onLockedNextClick={(nextOrder) =>
+                  setGuestModalTargetOrder(nextOrder)
+                }
+                onOpenCompletionCard={() => setCardModalOpen(true)}
+                onOpenLeaderboard={() => {
+                  void refreshLeaderboard(session.user.id)
+                  setLeaderboardOpen(true)
+                }}
+                onHintsRevealedChange={(count) => {
+                  const prev = hintsUsedRef.current
+                  hintsUsedRef.current = count
+                  if (
+                    count > prev &&
+                    !isGuest &&
+                    apiClient.mode === 'remote-api'
+                  ) {
+                    void apiClient.recordHint(currentStage.order).catch(() => {})
+                  }
+                }}
+              >
+                {renderWorkbench(currentStage.order, currentStage.id)}
+              </StageLayout>
+            ) : (
+              <JourneyMap
+                stages={STAGES}
+                completedStageIds={progress.completedStageIds}
+                stageRecords={progress.stageRecords}
+                activeStageId={progress.activeStageId}
+                totalScore={totalScore}
+                totalTimeSeconds={totalTimeSeconds}
+                isGuest={isGuest}
+                onSelectStage={(order) => void handleSelectStage(order)}
+                onLockedStageClick={(order) => setGuestModalTargetOrder(order)}
+                onOpenCompletionCard={() => setCardModalOpen(true)}
+                onOpenLeaderboard={() => {
+                  void refreshLeaderboard(session.user.id)
+                  setLeaderboardOpen(true)
+                }}
+                onResetProgress={handleResetProgress}
+              />
+            )}
+          </main>
+
+          <GuestGateModal
+            open={guestModalTargetOrder !== null}
+            targetStageOrder={guestModalTargetOrder}
+            onLogin={handleLogin}
+            onRegister={handleRegister}
+            onClose={() => setGuestModalTargetOrder(null)}
           />
-        ) : null}
-      </Suspense>
+
+          <Suspense fallback={null}>
+            {leaderboardOpen ? (
+              <LeaderboardModal
+                key={progress.cardUserName || session?.user.displayName || 'guest'}
+                open={leaderboardOpen}
+                entries={leaderboardEntries}
+                faculties={leaderboardFaculties}
+                filters={leaderboardFilters}
+                loading={leaderboardLoading}
+                errorFa={leaderboardErrorFa}
+                totalStages={STAGES.length}
+                isLocalMock={apiClient.mode === 'local-mock'}
+                isGuest={isGuest}
+                currentDisplayName={
+                  progress.cardUserName || session?.user.displayName || ''
+                }
+                onChangeFilters={(nextFilters) => {
+                  setLeaderboardFilters(nextFilters)
+                  void refreshLeaderboard(session?.user.id, nextFilters)
+                }}
+                onRetry={() => void refreshLeaderboard(session?.user.id)}
+                onUpdateDisplayName={handleUpdateDisplayName}
+                onOpenRules={() => {
+                  setLeaderboardOpen(false)
+                  setRulesModalState({ open: true, tab: 'rules' })
+                }}
+                onClose={() => setLeaderboardOpen(false)}
+              />
+            ) : null}
+
+            {cardModalOpen ? (
+              <CompletionCardModal
+                open={cardModalOpen}
+                stages={STAGES}
+                completedStageIds={progress.completedStageIds}
+                codeGolfBest={progress.codeGolfBest}
+                userName={progress.cardUserName || session?.user.displayName || ''}
+                onChangeUserName={(name) =>
+                  updateProgress((prev) => ({ ...prev, cardUserName: name }))
+                }
+                onClose={() => setCardModalOpen(false)}
+              />
+            ) : null}
+
+            {rulesModalState.open ? (
+              <RulesPrivacyModal
+                key={rulesModalState.tab}
+                open={rulesModalState.open}
+                initialTab={rulesModalState.tab}
+                onClose={() =>
+                  setRulesModalState((prev) => ({ ...prev, open: false }))
+                }
+              />
+            ) : null}
+
+            {profileOpen && session && !session.user.isGuest ? (
+              <ProfileModal
+                open={profileOpen}
+                user={session.user}
+                onSave={handleUpdateProfile}
+                onClose={() => setProfileOpen(false)}
+              />
+            ) : null}
+          </Suspense>
+        </>
+      )}
 
       {/* Footer Branding: IEEE logo + joint cultural & IEEE attribution */}
       <footer className="mt-10 border-t border-slate-200 bg-white px-4 py-4 sm:px-6">

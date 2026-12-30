@@ -42,6 +42,9 @@ export function JourneyMap({
   const progressPercent = Math.round((completedCount / stages.length) * 100)
   const stage8Completed = completedStageIds.includes('stage-08')
   const allCompleted = completedCount === stages.length
+  const missingStages = stages.filter(
+    (s) => !completedStageIds.includes(s.id),
+  )
 
   const resumeStage = isGuest
     ? stages[0]
@@ -102,12 +105,19 @@ export function JourneyMap({
                 <span>منوی امتیازات</span>
               </TactileButton>
 
-              {stage8Completed || allCompleted ? (
+              {allCompleted ? (
                 <TactileButton
                   onClick={onOpenCompletionCard}
                   className="min-h-11 rounded-lg border border-emerald-600 bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
                 >
-                  <span>دریافت کارت اتمام مأموریت</span>
+                  <span>دریافت کارت پایان مأموریت (PNG)</span>
+                </TactileButton>
+              ) : stage8Completed ? (
+                <TactileButton
+                  onClick={onOpenCompletionCard}
+                  className="min-h-11 rounded-lg border border-emerald-600 bg-white px-4 py-2.5 text-xs font-bold text-[#047857] hover:bg-[#ECFDF5]"
+                >
+                  <span>پیش‌نمایش کارت فعلی ({completedCount}/{stages.length})</span>
                 </TactileButton>
               ) : null}
 
@@ -192,6 +202,76 @@ export function JourneyMap({
           </div>
         </div>
       </section>
+
+      {/* 8/8 Mission Complete Card vs Stage-8-Only Partial Progress Notice */}
+      {allCompleted ? (
+        <section
+          aria-label="وضعیت تکمیل کامل مأموریت"
+          className="mt-6 rounded-2xl border border-emerald-300 bg-white p-5 sm:p-6"
+        >
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#ECFDF5] px-2.5 py-1 text-xs font-extrabold text-[#047857]">
+                <span aria-hidden="true">✓</span>
+                <span>مأموریت کامل شد — ۸ از ۸</span>
+              </span>
+              <p className="text-sm font-bold text-[#0B1220]">
+                تبریک! هر هشت مرحله از الکترون تا{' '}
+                <span dir="ltr" translate="no" className="font-mono text-[#00629B]">
+                  Hello World
+                </span>{' '}
+                با موفقیت تکمیل شد. برای بهبود رکورد یا گلفِ کد می‌توانید هر
+                مرحله را دوباره باز کنید.
+              </p>
+              <div
+                dir="ltr"
+                className="font-mono text-xs font-bold text-slate-600 tabular-nums"
+              >
+                Total Score: {totalScore} pts · Total Time:{' '}
+                {formatDurationMmSs(totalTimeSeconds)}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <TactileButton
+                onClick={onOpenCompletionCard}
+                className="min-h-11 rounded-lg bg-[#00629B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#004E7C]"
+              >
+                دریافت کارت پایان مأموریت (PNG)
+              </TactileButton>
+              <TactileButton
+                onClick={onOpenLeaderboard}
+                className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0B1220] hover:border-[#00629B] hover:bg-[#EEF6FB]"
+              >
+                مشاهده رتبه در جدول امتیازات
+              </TactileButton>
+            </div>
+          </div>
+        </section>
+      ) : stage8Completed && missingStages.length > 0 ? (
+        <section
+          aria-label="مراحل باقی‌مانده برای اتمام ۸ از ۸"
+          className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-amber-950 sm:text-sm">
+              مرحلهٔ ۸ انجام شد ({completedCount} از {stages.length}). برای ثبت
+              تکمیل کامل مأموریت (۸ از ۸)، این مراحل باقی مانده‌اند:
+            </p>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {missingStages.map((s) => (
+              <TactileButton
+                key={s.id}
+                onClick={() => onSelectStage(s.order)}
+                className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-[#0B1220] hover:border-[#00629B] hover:text-[#00629B]"
+              >
+                مرحلهٔ {s.order}: {s.titleFa}
+              </TactileButton>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Uncluttered 8-Node Schematic Roadmap */}
       <section aria-label="نقشهٔ ۸ مرحله‌ای" className="mt-8">

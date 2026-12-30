@@ -18,7 +18,10 @@ interface Stage7CpuLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 const SPEED_MS: Readonly<Record<CpuSpeed, number>> = {
@@ -109,9 +112,20 @@ export function Stage7CpuLab({
     if (target42Met) onMission('cpu-target-42')
 
     if (manualSteps >= 2 && target42Met && !isCompleted) {
-      onComplete({ precisionAchieved: true })
+      onComplete({
+        precisionAchieved: true,
+        payload: { ram0: ram0Input, ram1: ram1Input },
+      })
     }
-  }, [manualSteps, target42Met, isCompleted, onMission, onComplete])
+  }, [
+    manualSteps,
+    target42Met,
+    ram0Input,
+    ram1Input,
+    isCompleted,
+    onMission,
+    onComplete,
+  ])
 
   const handleEditRamByte = (addr: number, val: number) => {
     if (addr === 0) {

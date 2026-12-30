@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { StageDefinition } from '../content/schema.ts'
 import type { CodeGolfRecord } from '../state/progress.ts'
@@ -15,6 +16,25 @@ interface CompletionCardModalProps {
 
 const CARD_WIDTH = 1080
 const CARD_HEIGHT = 1350
+
+function resolveAppShareUrl(): string {
+  const configured = import.meta.env?.VITE_APP_URL
+  if (typeof configured === 'string' && configured.trim().length > 0) {
+    return configured.trim().replace(/[?#].*$/, '')
+  }
+  if (typeof window !== 'undefined') {
+    return `${window.location.origin}${window.location.pathname}`.replace(
+      /[?#].*$/,
+      '',
+    )
+  }
+  return 'https://ieee-asmu.ir/electron-to-hello-world'
+}
+
+function shortenUrlForLabel(fullUrl: string): string {
+  const stripped = fullUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+  return stripped.length > 34 ? `${stripped.slice(0, 31)}…` : stripped
+}
 
 function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -77,9 +97,18 @@ export function CompletionCardModal({
         if (document.fonts?.ready) {
           await document.fonts.ready
         }
+
+        const shareUrl = resolveAppShareUrl()
+        const qrCanvas = document.createElement('canvas')
+
         const [ieeeLogo, culturalLogo] = await Promise.all([
           loadImageSafe('./logos/ieee-asmu.jpg'),
           loadImageSafe('./logos/asmu-cultural.jpg'),
+          QRCode.toCanvas(qrCanvas, shareUrl, {
+            width: 112,
+            margin: 1,
+            color: { dark: '#0B1220', light: '#FFFFFF' },
+          }).catch(() => null),
         ])
 
         if (cancelled) {
@@ -132,9 +161,9 @@ export function CompletionCardModal({
         )
         if (loadedLogos.length > 0) {
           const plateW = loadedLogos.length === 2 ? 430 : 240
-          const plateH = 98
+          const plateH = 96
           const plateX = (CARD_WIDTH - plateW) / 2
-          const plateY = 92
+          const plateY = 86
           ctx.fillStyle = '#FFFFFF'
           drawRoundedRect(ctx, plateX, plateY, plateW, plateH, 14)
           ctx.fill()
@@ -158,10 +187,10 @@ export function CompletionCardModal({
                 dh,
               )
             }
-            drawInside(loadedLogos[0], plateX + 20, plateY + 12, 185, 74)
+            drawInside(loadedLogos[0], plateX + 20, plateY + 12, 185, 72)
             ctx.fillStyle = '#E2E8F0'
             ctx.fillRect(plateX + plateW / 2 - 1, plateY + 18, 1.5, plateH - 36)
-            drawInside(loadedLogos[1], plateX + 225, plateY + 12, 185, 74)
+            drawInside(loadedLogos[1], plateX + 225, plateY + 12, 185, 72)
           } else {
             const img = loadedLogos[0]
             const scale = Math.min(200 / img.width, 72 / img.height)
@@ -181,31 +210,31 @@ export function CompletionCardModal({
         ctx.textAlign = 'center'
         ctx.direction = 'ltr'
         ctx.fillStyle = 'rgba(0, 98, 155, 0.28)'
-        drawRoundedRect(ctx, CARD_WIDTH / 2 - 190, 224, 380, 42, 21)
+        drawRoundedRect(ctx, CARD_WIDTH / 2 - 190, 212, 380, 40, 20)
         ctx.fill()
         ctx.strokeStyle = '#38BDF8'
         ctx.lineWidth = 1
         ctx.stroke()
         ctx.fillStyle = '#E0F2FE'
         ctx.font = 'bold 18px ui-monospace, Consolas, monospace'
-        ctx.fillText('IEEE ASMU · MISSION VERIFIED', CARD_WIDTH / 2, 251)
+        ctx.fillText('IEEE ASMU · MISSION VERIFIED', CARD_WIDTH / 2, 238)
 
         // Main Persian Title
         ctx.direction = 'rtl'
         ctx.fillStyle = '#F8FAFC'
-        ctx.font = 'bold 52px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('از الکترون تا Hello World', CARD_WIDTH / 2, 336)
+        ctx.font = 'bold 50px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('از الکترون تا Hello World', CARD_WIDTH / 2, 318)
 
         // Learner Name
         const displayName = userName.trim() || 'مهندس آینده'
         ctx.direction = 'rtl'
         ctx.fillStyle = '#38BDF8'
-        ctx.font = 'bold 32px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText(`گواهی تکمیل آزمایشگاه: ${displayName}`, CARD_WIDTH / 2, 404)
+        ctx.font = 'bold 31px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText(`گواهی تکمیل آزمایشگاه: ${displayName}`, CARD_WIDTH / 2, 382)
 
         // Stage 8 Terminal Box
         ctx.fillStyle = '#070D18'
-        drawRoundedRect(ctx, 130, 456, CARD_WIDTH - 260, 146, 16)
+        drawRoundedRect(ctx, 130, 428, CARD_WIDTH - 260, 140, 16)
         ctx.fill()
         ctx.strokeStyle = '#1E293B'
         ctx.lineWidth = 1.5
@@ -214,10 +243,10 @@ export function CompletionCardModal({
         ctx.direction = 'ltr'
         ctx.fillStyle = '#64748B'
         ctx.font = 'bold 17px ui-monospace, Consolas, monospace'
-        ctx.fillText('8-BIT CPU CONSOLE OUTPUT (STAGE 08)', CARD_WIDTH / 2, 498)
+        ctx.fillText('8-BIT CPU CONSOLE OUTPUT (STAGE 08)', CARD_WIDTH / 2, 468)
         ctx.fillStyle = '#10B981'
         ctx.font = 'bold 46px ui-monospace, Consolas, monospace'
-        ctx.fillText('> HELLO WORLD_', CARD_WIDTH / 2, 564)
+        ctx.fillText('> HELLO WORLD_', CARD_WIDTH / 2, 532)
 
         // Stats Row
         const completedCount = stages.filter((s) =>
@@ -225,7 +254,7 @@ export function CompletionCardModal({
         ).length
 
         ctx.fillStyle = '#0F172A'
-        drawRoundedRect(ctx, 130, 636, 395, 132, 14)
+        drawRoundedRect(ctx, 130, 600, 395, 126, 14)
         ctx.fill()
         ctx.strokeStyle = '#1E293B'
         ctx.lineWidth = 1.5
@@ -234,14 +263,14 @@ export function CompletionCardModal({
         ctx.direction = 'rtl'
         ctx.fillStyle = '#94A3B8'
         ctx.font = 'bold 21px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('مراحل تکمیل‌شده', 327, 684)
+        ctx.fillText('مراحل تکمیل‌شده', 327, 646)
         ctx.direction = 'ltr'
         ctx.fillStyle = '#38BDF8'
-        ctx.font = 'bold 42px ui-monospace, Consolas, monospace'
-        ctx.fillText(`${completedCount} / ${stages.length}`, 327, 740)
+        ctx.font = 'bold 40px ui-monospace, Consolas, monospace'
+        ctx.fillText(`${completedCount} / ${stages.length}`, 327, 700)
 
         ctx.fillStyle = '#0F172A'
-        drawRoundedRect(ctx, 555, 636, 395, 132, 14)
+        drawRoundedRect(ctx, 555, 600, 395, 126, 14)
         ctx.fill()
         ctx.strokeStyle = '#1E293B'
         ctx.lineWidth = 1.5
@@ -250,31 +279,31 @@ export function CompletionCardModal({
         ctx.direction = 'rtl'
         ctx.fillStyle = '#94A3B8'
         ctx.font = 'bold 21px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('رکورد گلفِ کد (IEEE)', 752, 684)
+        ctx.fillText('رکورد گلفِ کد (IEEE)', 752, 646)
         ctx.direction = 'ltr'
         ctx.fillStyle = '#F59E0B'
-        ctx.font = 'bold 26px ui-monospace, Consolas, monospace'
+        ctx.font = 'bold 25px ui-monospace, Consolas, monospace'
         ctx.fillText(
           codeGolfBest
             ? `${codeGolfBest.instructions} inst / ${codeGolfBest.cycles} cyc`
             : 'Standard Mode',
           752,
-          738,
+          698,
         )
 
         // Badges Grid
         ctx.direction = 'rtl'
         ctx.fillStyle = '#CBD5E1'
-        ctx.font = 'bold 23px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText('نشان‌های مهندسی مسیر:', CARD_WIDTH / 2, 822)
+        ctx.font = 'bold 22px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('نشان‌های مهندسی مسیر:', CARD_WIDTH / 2, 774)
 
         stages.forEach((stage, idx) => {
           const col = idx % 2
           const row = Math.floor(idx / 2)
           const boxW = 395
-          const boxH = 66
+          const boxH = 62
           const x = col === 0 ? 555 : 130
-          const y = 852 + row * 80
+          const y = 802 + row * 74
           const earned = completedStageIds.includes(stage.id)
 
           ctx.fillStyle = earned ? '#0F2522' : '#0F172A'
@@ -290,24 +319,61 @@ export function CompletionCardModal({
           ctx.fillText(
             `${earned ? '✓' : '○'} ${stage.badgeTitleFa}`,
             x + boxW / 2,
-            y + 40,
+            y + 38,
           )
         })
 
-        // Footer
+        // Divider above Footer + QR Code
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(130, 1126)
+        ctx.lineTo(950, 1126)
+        ctx.stroke()
+
+        // QR Code quiet-zone white plate in bottom-left corner
+        const qrPlateSize = 128
+        const qrPlateX = 130
+        const qrPlateY = 1148
+        ctx.fillStyle = '#FFFFFF'
+        drawRoundedRect(ctx, qrPlateX, qrPlateY, qrPlateSize, qrPlateSize, 12)
+        ctx.fill()
+        if (qrCanvas.width > 0) {
+          ctx.drawImage(
+            qrCanvas,
+            qrPlateX + 8,
+            qrPlateY + 8,
+            qrPlateSize - 16,
+            qrPlateSize - 16,
+          )
+        }
+
+        // Right-aligned metadata + QR CTA beside the QR plate
         const formattedDate = new Intl.DateTimeFormat('fa-IR', {
           dateStyle: 'long',
         }).format(new Date())
 
+        ctx.textAlign = 'right'
         ctx.direction = 'rtl'
+        ctx.fillStyle = '#F8FAFC'
+        ctx.font = 'bold 24px Vazirmatn, Tahoma, sans-serif'
+        ctx.fillText('اسکن کن و امتحان کن!', 950, 1178)
+
         ctx.fillStyle = '#94A3B8'
         ctx.font = '19px Vazirmatn, Tahoma, sans-serif'
-        ctx.fillText(`تاریخ صدور: ${formattedDate}`, CARD_WIDTH / 2, 1226)
+        ctx.fillText(`تاریخ صدور: ${formattedDate}`, 950, 1214)
 
+        ctx.textAlign = 'left'
         ctx.direction = 'ltr'
         ctx.fillStyle = '#38BDF8'
-        ctx.font = 'bold 20px ui-monospace, Consolas, monospace'
-        ctx.fillText('@IEEE_ASMU  ·  انجمن علمی IEEE', CARD_WIDTH / 2, 1266)
+        ctx.font = 'bold 17px ui-monospace, Consolas, monospace'
+        ctx.fillText(shortenUrlForLabel(shareUrl), 282, 1246)
+
+        ctx.textAlign = 'right'
+        ctx.direction = 'ltr'
+        ctx.fillStyle = '#94A3B8'
+        ctx.font = 'bold 18px ui-monospace, Consolas, monospace'
+        ctx.fillText('@IEEE_ASMU  ·  انجمن علمی IEEE', 950, 1264)
 
         setPreviewDataUrl(canvas.toDataURL('image/png'))
       } finally {
@@ -369,7 +435,7 @@ export function CompletionCardModal({
             <TactileButton
               aria-label="بستن پنجره"
               onClick={onClose}
-              className="min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
               بستن ✕
             </TactileButton>
@@ -417,7 +483,8 @@ export function CompletionCardModal({
               <span dir="ltr" className="font-mono">
                 1080×1350
               </span>{' '}
-              (در آیفون در صورت نیاز تصویر را نگه دارید و Save Image بزنید).
+              همراه با QR Code اختصاصی (در آیفون در صورت نیاز تصویر را نگه
+              دارید و Save Image بزنید).
             </p>
 
             <TactileButton

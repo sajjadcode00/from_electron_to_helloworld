@@ -1,8 +1,16 @@
 # Dependencies & build output
 node_modules/
 dist/
+dist-server/
+server/dist/
 dist-ssr/
 *.local
+
+# SQLite database & server runtime data
+server/data/
+*.db
+*.db-wal
+*.db-shm
 
 # TypeScript incremental cache
 *.tsbuildinfo
@@ -10,6 +18,7 @@ dist-ssr/
 # Environment files
 .env
 .env.*
+server/.env
 !.env.example
 
 # Logs

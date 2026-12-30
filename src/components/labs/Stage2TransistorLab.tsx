@@ -10,7 +10,10 @@ interface Stage2TransistorLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 const MODE_TABS: readonly SegmentedTabItem<TransistorMode>[] = [
@@ -27,10 +30,17 @@ export function Stage2TransistorLab({
   const gateSliderId = useId()
   const [mode, setMode] = useState<TransistorMode>('switch')
   const [vGateV, setVGateV] = useState(1.5)
-  const [seenCutoff, setSeenCutoff] = useState(true)
-  const [seenSwitchOn, setSeenSwitchOn] = useState(false)
-  const [verifiedInverterHighOut, setVerifiedInverterHighOut] = useState(false)
-  const [verifiedInverterLowOut, setVerifiedInverterLowOut] = useState(false)
+  const [cutoffGateV, setCutoffGateV] = useState<number>(1.5)
+  const [switchOnGateV, setSwitchOnGateV] = useState<number | null>(null)
+  const [inverterZeroGateV, setInverterZeroGateV] = useState<number | null>(
+    null,
+  )
+  const [inverterOneGateV, setInverterOneGateV] = useState<number | null>(null)
+
+  const seenCutoff = cutoffGateV !== null
+  const seenSwitchOn = switchOnGateV !== null
+  const verifiedInverterHighOut = inverterZeroGateV !== null
+  const verifiedInverterLowOut = inverterOneGateV !== null
 
   const res = evaluateTransistor({
     mode,
@@ -49,59 +59,61 @@ export function Stage2TransistorLab({
     }
     if (
       seenCutoff &&
-      seenSwitchOn &&
-      verifiedInverterHighOut &&
-      verifiedInverterLowOut &&
+      switchOnGateV !== null &&
+      inverterZeroGateV !== null &&
+      inverterOneGateV !== null &&
       !isCompleted
     ) {
-      onComplete({ precisionAchieved: true })
+      onComplete({
+        precisionAchieved: true,
+        payload: {
+          cutoffGateV,
+          switchOnGateV,
+          inverterZeroGateV,
+          inverterOneGateV,
+        },
+      })
     }
   }, [
     seenCutoff,
     seenSwitchOn,
     verifiedInverterHighOut,
     verifiedInverterLowOut,
+    cutoffGateV,
+    switchOnGateV,
+    inverterZeroGateV,
+    inverterOneGateV,
     isCompleted,
     onMission,
     onComplete,
   ])
 
-  const handleGateChange = (nextV: number) => {
-    setVGateV(nextV)
-    const nextEval = evaluateTransistor({ mode, vGateV: nextV })
-    if (mode === 'switch') {
+  const recordObservation = (nextMode: TransistorMode, gateVoltage: number) => {
+    const nextEval = evaluateTransistor({ mode: nextMode, vGateV: gateVoltage })
+    if (nextMode === 'switch') {
       if (!nextEval.conducting) {
-        setSeenCutoff(true)
+        setCutoffGateV(gateVoltage)
       } else {
-        setSeenSwitchOn(true)
+        setSwitchOnGateV(gateVoltage)
       }
     } else {
       if (nextEval.inputLogic === 0 && nextEval.outputLogic === 1) {
-        setVerifiedInverterHighOut(true)
+        setInverterZeroGateV(gateVoltage)
       }
       if (nextEval.inputLogic === 1 && nextEval.outputLogic === 0) {
-        setVerifiedInverterLowOut(true)
+        setInverterOneGateV(gateVoltage)
       }
     }
   }
 
+  const handleGateChange = (nextV: number) => {
+    setVGateV(nextV)
+    recordObservation(mode, nextV)
+  }
+
   const handleModeChange = (nextMode: TransistorMode) => {
     setMode(nextMode)
-    const nextEval = evaluateTransistor({ mode: nextMode, vGateV })
-    if (nextMode === 'switch') {
-      if (!nextEval.conducting) {
-        setSeenCutoff(true)
-      } else {
-        setSeenSwitchOn(true)
-      }
-    } else {
-      if (nextEval.inputLogic === 0 && nextEval.outputLogic === 1) {
-        setVerifiedInverterHighOut(true)
-      }
-      if (nextEval.inputLogic === 1 && nextEval.outputLogic === 0) {
-        setVerifiedInverterLowOut(true)
-      }
-    }
+    recordObservation(nextMode, vGateV)
   }
 
   const gateWireColor = res.conducting ? '#10B981' : '#64748B'

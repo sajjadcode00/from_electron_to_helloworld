@@ -14,7 +14,10 @@ interface Stage4AdderLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 const ADDER_TABS: readonly SegmentedTabItem<AdderTab>[] = [
@@ -47,8 +50,18 @@ export function Stage4AdderLab({
   const [b4, setB4] = useState(3)
   const [cin4, setCin4] = useState<Bit>(0)
 
-  const [seenHalfCarry, setSeenHalfCarry] = useState(false)
-  const [seenFull111, setSeenFull111] = useState(false)
+  const [halfSolvedInputs, setHalfSolvedInputs] = useState<{
+    readonly a: Bit
+    readonly b: Bit
+  } | null>(null)
+  const [fullSolvedInputs, setFullSolvedInputs] = useState<{
+    readonly a: Bit
+    readonly b: Bit
+    readonly cin: Bit
+  } | null>(null)
+
+  const seenHalfCarry = halfSolvedInputs !== null
+  const seenFull111 = fullSolvedInputs !== null
 
   const halfRes = halfAdder(bitA, bitB)
   const fullRes = fullAdder(bitA, bitB, bitCin)
@@ -64,10 +77,10 @@ export function Stage4AdderLab({
     nextCin: Bit,
   ) => {
     if (nextTab === 'half' && halfAdder(nextA, nextB).carry === 1) {
-      setSeenHalfCarry(true)
+      setHalfSolvedInputs({ a: nextA, b: nextB })
     }
     if (nextTab === 'full' && nextA === 1 && nextB === 1 && nextCin === 1) {
-      setSeenFull111(true)
+      setFullSolvedInputs({ a: nextA, b: nextB, cin: nextCin })
     }
   }
 
@@ -81,13 +94,35 @@ export function Stage4AdderLab({
     if (targetPuzzleMet) {
       onMission('ripple-target-18')
     }
-    if (seenHalfCarry && seenFull111 && targetPuzzleMet && !isCompleted) {
-      onComplete({ precisionAchieved: true })
+    if (
+      halfSolvedInputs &&
+      fullSolvedInputs &&
+      targetPuzzleMet &&
+      !isCompleted
+    ) {
+      onComplete({
+        precisionAchieved: true,
+        payload: {
+          a4,
+          b4,
+          cin4,
+          halfA: halfSolvedInputs.a,
+          halfB: halfSolvedInputs.b,
+          fullA: fullSolvedInputs.a,
+          fullB: fullSolvedInputs.b,
+          fullCin: fullSolvedInputs.cin,
+        },
+      })
     }
   }, [
     targetPuzzleMet,
     seenHalfCarry,
     seenFull111,
+    halfSolvedInputs,
+    fullSolvedInputs,
+    a4,
+    b4,
+    cin4,
     isCompleted,
     onMission,
     onComplete,

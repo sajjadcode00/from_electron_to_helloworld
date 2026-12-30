@@ -11,7 +11,10 @@ interface SegmentedTabsProps<T extends string> {
   readonly value: T
   readonly onChange: (next: T) => void
   readonly ariaLabel: string
+  readonly className?: string
   readonly pillClassName?: string
+  readonly activeTextClassName?: string
+  readonly inactiveTextClassName?: string
 }
 
 /**
@@ -23,7 +26,10 @@ export function SegmentedTabs<T extends string>({
   value,
   onChange,
   ariaLabel,
+  className = 'border-slate-700 bg-[#0B1220]',
   pillClassName = 'bg-[#00629B]',
+  activeTextClassName = 'text-white',
+  inactiveTextClassName = 'text-slate-300 hover:text-white',
 }: SegmentedTabsProps<T>) {
   const activeIndex = Math.max(
     0,
@@ -36,7 +42,7 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
-      className="relative grid rounded-lg border border-slate-700 bg-[#0B1220] p-1"
+      className={`relative grid rounded-lg border p-1 ${className}`}
     >
       <div
         aria-hidden="true"
@@ -61,7 +67,7 @@ export function SegmentedTabs<T extends string>({
               }
             }}
             className={`relative z-10 min-h-9 rounded-md px-2.5 py-1.5 text-center text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8] sm:px-3 ${
-              selected ? 'text-white' : 'text-slate-300 hover:text-white'
+              selected ? activeTextClassName : inactiveTextClassName
             }`}
           >
             {item.label}

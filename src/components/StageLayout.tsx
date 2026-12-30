@@ -18,11 +18,17 @@ interface StageLayoutProps {
   readonly isGuest: boolean
   readonly timerSlot: ReactNode
   readonly stageScoreRecord?: StageCompletionRecord
+  readonly completedCount?: number
+  readonly totalScore?: number
+  readonly totalTimeSeconds?: number
+  readonly missingStageOrders?: readonly number[]
   readonly missions: readonly StageMissionItem[]
   readonly onBackToMap: () => void
   readonly onNavigateStage: (order: number) => void
   readonly onLockedNextClick: (nextOrder: number) => void
   readonly onHintsRevealedChange: (count: number) => void
+  readonly onOpenCompletionCard?: () => void
+  readonly onOpenLeaderboard?: () => void
   readonly children: ReactNode
 }
 
@@ -43,11 +49,17 @@ export function StageLayout({
   isGuest,
   timerSlot,
   stageScoreRecord,
+  completedCount,
+  totalScore,
+  totalTimeSeconds,
+  missingStageOrders = [],
   missions,
   onBackToMap,
   onNavigateStage,
   onLockedNextClick,
   onHintsRevealedChange,
+  onOpenCompletionCard,
+  onOpenLeaderboard,
   children,
 }: StageLayoutProps) {
   const [revealedHints, setRevealedHints] = useState(0)
@@ -240,8 +252,74 @@ export function StageLayout({
                     : 'بریم مرحلهٔ بعد ←'}
                 </span>
               </TactileButton>
-            ) : null}
+            ) : missingStageOrders.length === 0 ? (
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenCompletionCard ? (
+                  <TactileButton
+                    onClick={onOpenCompletionCard}
+                    className="min-h-11 rounded-lg bg-[#00629B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#004E7C]"
+                  >
+                    دریافت کارت پایان مأموریت (PNG)
+                  </TactileButton>
+                ) : null}
+                {onOpenLeaderboard ? (
+                  <TactileButton
+                    onClick={onOpenLeaderboard}
+                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#0B1220] hover:border-[#00629B] hover:bg-[#EEF6FB]"
+                  >
+                    مشاهده رتبه در جدول امتیازات
+                  </TactileButton>
+                ) : null}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {onOpenCompletionCard ? (
+                  <TactileButton
+                    onClick={onOpenCompletionCard}
+                    className="min-h-10 rounded-lg border border-emerald-600 bg-white px-3.5 py-2 text-xs font-bold text-[#047857] hover:bg-[#ECFDF5]"
+                  >
+                    پیش‌نمایش کارت فعلی (PNG)
+                  </TactileButton>
+                ) : null}
+              </div>
+            )}
           </div>
+
+          {!hasNext && missingStageOrders.length === 0 ? (
+            <div className="relative z-10 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-[#ECFDF5]/80 px-4 py-3 text-xs">
+              <span className="font-extrabold text-[#047857]">
+                مأموریت کامل شد — ۸ از ۸ مرحله
+              </span>
+              <span
+                dir="ltr"
+                className="font-mono font-bold text-[#0B1220] tabular-nums"
+              >
+                {totalScore ?? 0} pts ·{' '}
+                {formatDurationMmSs(totalTimeSeconds ?? 0)}
+              </span>
+            </div>
+          ) : null}
+
+          {!hasNext && missingStageOrders.length > 0 ? (
+            <div className="relative z-10 mt-4 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">
+                  مرحلهٔ ۸ انجام شد ({completedCount ?? totalStages - missingStageOrders.length} از {totalStages} مرحله). برای تکمیل مأموریت ۸/۸ این مراحل باقی مانده‌اند:
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {missingStageOrders.map((order) => (
+                  <TactileButton
+                    key={order}
+                    onClick={() => onNavigateStage(order)}
+                    className="min-h-8 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0B1220] hover:border-[#00629B] hover:text-[#00629B]"
+                  >
+                    مرحلهٔ {order}
+                  </TactileButton>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 

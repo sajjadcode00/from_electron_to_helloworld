@@ -24,6 +24,7 @@ interface Stage8HelloWorldLabProps {
   readonly onComplete: (options?: {
     readonly precisionAchieved?: boolean
     readonly codeGolfBonus?: boolean
+    readonly payload?: unknown
   }) => void
   readonly onRecordCodeGolf: (record: CodeGolfRecord) => void
   readonly onOpenCompletionCard: () => void
@@ -229,6 +230,10 @@ export function Stage8HelloWorldLab({
         onComplete({
           precisionAchieved: true,
           codeGolfBonus: codeGolfBest !== null,
+          payload: {
+            assemblySource: helloSource,
+            ...(codeGolfBest ? { golfSource } : {}),
+          },
         })
       }
     }
@@ -242,11 +247,17 @@ export function Stage8HelloWorldLab({
         onComplete({
           precisionAchieved: true,
           codeGolfBonus: true,
+          payload: {
+            assemblySource: helloSource,
+            golfSource,
+          },
         })
       }
     }
   }, [
     mode,
+    helloSource,
+    golfSource,
     cpuState.cycles,
     cpuState.halted,
     cpuState.outputText,

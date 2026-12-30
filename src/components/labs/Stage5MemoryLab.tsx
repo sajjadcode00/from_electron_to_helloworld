@@ -17,7 +17,10 @@ interface Stage5MemoryLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 interface WaveformSample {
@@ -54,6 +57,9 @@ export function Stage5MemoryLab({
   const [seenSet, setSeenSet] = useState(false)
   const [seenReset, setSeenReset] = useState(false)
   const [seenForbidden, setSeenForbidden] = useState(false)
+  const [srTests, setSrTests] = useState<
+    readonly { readonly prevQ: Bit; readonly s: Bit; readonly r: Bit }[]
+  >([])
 
   const srResult = stepSRLatch(srPrevQ, srS, srR)
 
@@ -77,6 +83,14 @@ export function Stage5MemoryLab({
   })
   const [seenTargetLoaded, setSeenTargetLoaded] = useState(false)
   const [seenRetentionProof, setSeenRetentionProof] = useState(false)
+  const [regSequence, setRegSequence] = useState<
+    readonly {
+      readonly value: number
+      readonly writeEnable: Bit
+      readonly clk: Bit
+      readonly reset?: Bit
+    }[]
+  >([])
   const [regEventText, setRegEventText] = useState<string>(
     'گام ۱: بایت 0x48 را با WE=1 ذخیره کنید؛ گام ۲: ورودی را عوض کنید و با WE=0 کلاک بزنید.',
   )
@@ -85,6 +99,11 @@ export function Stage5MemoryLab({
     const nextS: Bit = which === 'S' ? (srS === 1 ? 0 : 1) : srS
     const nextR: Bit = which === 'R' ? (srR === 1 ? 0 : 1) : srR
     const nextRes = stepSRLatch(srResult.q, nextS, nextR)
+
+    setSrTests((prev) => [
+      ...prev.slice(-19),
+      { prevQ: srResult.q, s: nextS, r: nextR },
+    ])
 
     if (nextRes.status === 'invalid_forbidden') {
       playForbiddenBuzz()
@@ -156,6 +175,11 @@ export function Stage5MemoryLab({
       0,
     )
     setRegState(falling.nextState)
+    setRegSequence((prev) => [
+      ...prev.slice(-29),
+      { value: regInput, writeEnable: regWe, clk: 1, reset: 0 },
+      { value: regInput, writeEnable: regWe, clk: 0, reset: 0 },
+    ])
     if (rising.event === 'loaded') {
       playWireSnap()
       if (rising.nextState.value === 0x48) {
@@ -189,6 +213,9 @@ export function Stage5MemoryLab({
   const handleRegReset = () => {
     const res = stepRegister8Bit(regState, regInput, regWe, 0, 1, 'async')
     setRegState(res.nextState)
+    setSeenTargetLoaded(false)
+    setSeenRetentionProof(false)
+    setRegSequence([])
     setRegEventText('Reset: تمام ۸ بیت ثبات پاک (0x00) شدند.')
   }
 
@@ -204,7 +231,13 @@ export function Stage5MemoryLab({
       seenRetentionProof &&
       !isCompleted
     ) {
-      onComplete({ precisionAchieved: true })
+      onComplete({
+        precisionAchieved: true,
+        payload: {
+          srTests,
+          registerSequence: regSequence,
+        },
+      })
     }
   }, [
     seenSet,
@@ -212,6 +245,8 @@ export function Stage5MemoryLab({
     seenForbidden,
     seenTargetLoaded,
     seenRetentionProof,
+    srTests,
+    regSequence,
     isCompleted,
     onMission,
     onComplete,

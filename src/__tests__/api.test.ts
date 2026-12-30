@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  HttpApiAdapter,
   LocalMockAdapter,
   SESSION_DURATION_MS,
   maskEmail,
+  translateHttpFailure,
   validateGmailAddress,
 } from '../services/api.ts'
 
@@ -143,5 +145,40 @@ describe('Auth & Leaderboard LocalMockAdapter', () => {
     expect(board[0].isCurrentUser).toBe(true)
     expect(board[0].maskedEmail).toBe('bob***@gmail.com')
     expect(board[1].displayName).toBe('آلیس')
+  })
+})
+
+describe('HttpApiAdapter outage & status translation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('maps 429, 401 SESSION_EXPIRED, and 503 to friendly Persian errors', () => {
+    const rateLimited = translateHttpFailure(429, { code: 'RATE_LIMITED' })
+    expect(rateLimited.retryable).toBe(true)
+    expect(rateLimited.message).toContain('تعداد درخواست')
+
+    const expired = translateHttpFailure(401, { code: 'SESSION_EXPIRED' })
+    expect(expired.expired).toBe(true)
+    expect(expired.message).toContain('منقضی')
+
+    const down = translateHttpFailure(503, null)
+    expect(down.retryable).toBe(true)
+    expect(down.message).toContain('سرور')
+  })
+
+  it('catches network failures cleanly without leaking raw English errors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+    )
+    const client = new HttpApiAdapter('/api')
+    const loginRes = await client.loginWithGmail('test@gmail.com', 'password123')
+    expect(loginRes.ok).toBe(false)
+    if (!loginRes.ok) {
+      expect(loginRes.retryable).toBe(true)
+      expect(loginRes.errorFa).not.toContain('Failed to fetch')
+      expect(loginRes.errorFa).toContain('سرور')
+    }
   })
 })

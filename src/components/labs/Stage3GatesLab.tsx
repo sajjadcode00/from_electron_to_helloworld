@@ -20,7 +20,10 @@ interface Stage3GatesLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 interface BuilderGate {
@@ -211,12 +214,22 @@ export function Stage3GatesLab({
     if (solvedTargets.AND.solved) onMission('nand-and')
     if (solvedTargets.OR.solved) onMission('nand-or')
     if (allSolved && !isCompleted) {
-      onComplete({ precisionAchieved: allOptimal })
+      const notCircuit = buildGraph('NOT', builders.NOT).graph
+      const andCircuit = buildGraph('AND', builders.AND).graph
+      const orCircuit = buildGraph('OR', builders.OR).graph
+      onComplete({
+        precisionAchieved: allOptimal,
+        payload:
+          notCircuit && andCircuit && orCircuit
+            ? { notCircuit, andCircuit, orCircuit }
+            : undefined,
+      })
     }
   }, [
     solvedTargets,
     allSolved,
     allOptimal,
+    builders,
     isCompleted,
     onMission,
     onComplete,

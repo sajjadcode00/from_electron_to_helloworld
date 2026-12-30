@@ -6,7 +6,10 @@ interface Stage6AluLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 const ALU_OPS: readonly AluOp[] = [
@@ -48,9 +51,25 @@ export function Stage6AluLab({
   const [a, setA] = useState(65)
   const [b, setB] = useState(0)
 
-  const [seenAsciiCase, setSeenAsciiCase] = useState(false)
-  const [seenZeroCarry, setSeenZeroCarry] = useState(false)
-  const [seenBorrow, setSeenBorrow] = useState(false)
+  const [asciiCasePayload, setAsciiCasePayload] = useState<{
+    readonly op: AluOp
+    readonly a: number
+    readonly b: number
+  } | null>(null)
+  const [zeroCarryPayload, setZeroCarryPayload] = useState<{
+    readonly op: AluOp
+    readonly a: number
+    readonly b: number
+  } | null>(null)
+  const [borrowPayload, setBorrowPayload] = useState<{
+    readonly op: AluOp
+    readonly a: number
+    readonly b: number
+  } | null>(null)
+
+  const seenAsciiCase = asciiCasePayload !== null
+  const seenZeroCarry = zeroCarryPayload !== null
+  const seenBorrow = borrowPayload !== null
 
   const res = evaluateAlu(op, a, b)
 
@@ -64,13 +83,13 @@ export function Stage6AluLab({
       nextRes.a === 65 &&
       nextRes.result === 97
     ) {
-      setSeenAsciiCase(true)
+      setAsciiCasePayload({ op: nextOp, a: nextRes.a, b: nextRes.b })
     }
     if (nextRes.zero && nextRes.carry === 1) {
-      setSeenZeroCarry(true)
+      setZeroCarryPayload({ op: nextOp, a: nextRes.a, b: nextRes.b })
     }
     if (nextOp === 'SUB' && nextRes.carry === 1) {
-      setSeenBorrow(true)
+      setBorrowPayload({ op: nextOp, a: nextRes.a, b: nextRes.b })
     }
   }
 
@@ -78,13 +97,23 @@ export function Stage6AluLab({
     if (seenAsciiCase) onMission('alu-ascii-case')
     if (seenZeroCarry) onMission('alu-flags-zc')
     if (seenBorrow) onMission('alu-borrow')
-    if (seenAsciiCase && seenZeroCarry && seenBorrow && !isCompleted) {
-      onComplete({ precisionAchieved: true })
+    if (asciiCasePayload && zeroCarryPayload && borrowPayload && !isCompleted) {
+      onComplete({
+        precisionAchieved: true,
+        payload: {
+          asciiCase: asciiCasePayload,
+          zeroCarry: zeroCarryPayload,
+          borrow: borrowPayload,
+        },
+      })
     }
   }, [
     seenAsciiCase,
     seenZeroCarry,
     seenBorrow,
+    asciiCasePayload,
+    zeroCarryPayload,
+    borrowPayload,
     isCompleted,
     onMission,
     onComplete,

@@ -7,7 +7,10 @@ interface Stage1CircuitLabProps {
   readonly isCompleted: boolean
   readonly onMission: (missionId: string) => void
   readonly onMistake: () => void
-  readonly onComplete: (options?: { readonly precisionAchieved?: boolean }) => void
+  readonly onComplete: (options?: {
+    readonly precisionAchieved?: boolean
+    readonly payload?: unknown
+  }) => void
 }
 
 const RESISTANCE_PRESETS: readonly number[] = [
@@ -130,10 +133,21 @@ export function Stage1CircuitLab({
     if (goalMet) {
       onMission('precision-band')
       if (!isCompleted) {
-        onComplete({ precisionAchieved: true })
+        onComplete({
+          precisionAchieved: true,
+          payload: { voltageV, resistanceOhm, switchClosed },
+        })
       }
     }
-  }, [goalMet, isCompleted, onMission, onComplete])
+  }, [
+    goalMet,
+    isCompleted,
+    voltageV,
+    resistanceOhm,
+    switchClosed,
+    onMission,
+    onComplete,
+  ])
 
   const bands = getResistorBandColors(resistanceOhm)
   const statusInfo = STATUS_META[result.status]
