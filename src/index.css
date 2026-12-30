@@ -1,0 +1,198 @@
+@import "vazirmatn/Vazirmatn-Variable-font-face.css";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Vazirmatn", Tahoma, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #f7f5ee;
+    color: #0f172a;
+    -webkit-tap-highlight-color: rgba(15, 23, 42, 0.12);
+  }
+
+  button,
+  [role="button"],
+  input,
+  select {
+    touch-action: manipulation;
+  }
+}
+
+.drafting-grid {
+  background-color: #f7f5ee;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile springy press physics */
+.tactile-press {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.tactile-press:active:not(:disabled) {
+  transform: scale(0.95) translateY(1px);
+}
+
+/* Click ripple halo */
+@keyframes ripple-halo {
+  0% {
+    transform: translate(-50%, -50%) scale(0.15);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.animate-ripple-halo {
+  animation: ripple-halo 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Signal pop / value threshold flash */
+@keyframes value-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-value-pop {
+  animation: value-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Soft CTA pulse */
+@keyframes cta-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.32);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+  }
+}
+
+.animate-cta-glow {
+  animation: cta-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes pulse-warning {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.animate-pulse-warning {
+  animation: pulse-warning 1.3s ease-in-out infinite;
+}
+
+/* Conventional current dots along SVG loop */
+@keyframes current-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-current-flow {
+  stroke-dasharray: 6 12;
+  animation: current-flow 0.9s linear infinite;
+}
+
+/* Smoke puff for burned LED */
+@keyframes smoke-rise {
+  0% {
+    transform: translateY(0) scale(0.7);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-22px) scale(1.35);
+    opacity: 0;
+  }
+}
+
+.animate-smoke-rise {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: smoke-rise 1.4s ease-out infinite;
+}
+
+/* Contact snap ping on wire pin */
+@keyframes pin-ping {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.animate-pin-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pin-ping 450ms ease-out forwards;
+}
+
+/* Celebration spark particles */
+@keyframes spark-burst {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 0px), var(--ty, -40px)) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.animate-spark-burst {
+  animation: spark-burst 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-press:active:not(:disabled) {
+    transform: none;
+  }
+  .animate-ripple-halo,
+  .animate-value-pop,
+  .animate-cta-glow,
+  .animate-pulse-warning,
+  .animate-current-flow,
+  .animate-smoke-rise,
+  .animate-pin-ping,
+  .animate-spark-burst,
+  .motion-safe-transition {
+    animation: none !important;
+    transition: opacity 120ms ease, background-color 120ms ease,
+      border-color 120ms ease !important;
+  }
+}
