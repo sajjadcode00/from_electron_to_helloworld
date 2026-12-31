@@ -6,6 +6,7 @@ import crypto from 'node:crypto'
 export type MajorCode = 'ee' | 'ce' | 'other'
 export type UserRole = 'user' | 'admin'
 export type CompetitionStatus = 'open' | 'paused' | 'ended'
+export type AuthProvider = 'google' | 'admin_password'
 
 export interface AppSettingsSnapshot {
   readonly status: CompetitionStatus
@@ -15,7 +16,12 @@ export interface AppSettingsSnapshot {
 export interface DbUserRow {
   readonly id: string
   readonly email: string
-  readonly password_hash: string
+  readonly password_hash: string | null
+  readonly google_sub: string | null
+  readonly google_name: string | null
+  readonly avatar_url: string | null
+  readonly auth_provider: AuthProvider
+  readonly onboarding_completed: number
   readonly display_name: string
   readonly major: MajorCode | null
   readonly entry_year: number | null
@@ -38,7 +44,12 @@ const MIGRATIONS_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
+  password_hash TEXT,
+  google_sub TEXT UNIQUE,
+  google_name TEXT,
+  avatar_url TEXT,
+  auth_provider TEXT NOT NULL DEFAULT 'google',
+  onboarding_completed INTEGER NOT NULL DEFAULT 0,
   display_name TEXT NOT NULL,
   major TEXT CHECK (major IN ('ee', 'ce', 'other')),
   entry_year INTEGER CHECK (entry_year IS NULL OR (entry_year BETWEEN 1395 AND 1410)),
@@ -47,6 +58,16 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  code_verifier TEXT NOT NULL,
+  return_to TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_oauth_states_expires_at ON oauth_states(expires_at);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
@@ -115,6 +136,119 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 `
 
+function migrateLegacyUsersTableIfNeeded(db: DatabaseSync): void {
+  const cols = db.prepare('PRAGMA table_info(users)').all() as unknown as {
+    readonly name: string
+    readonly notnull: number
+  }[]
+
+  const byName = new Map(cols.map((c) => [c.name, c]))
+  const passwordCol = byName.get('password_hash')
+  const needsRebuild =
+    passwordCol?.notnull === 1 ||
+    !byName.has('google_sub') ||
+    !byName.has('google_name') ||
+    !byName.has('avatar_url') ||
+    !byName.has('auth_provider') ||
+    !byName.has('onboarding_completed')
+
+  if (!needsRebuild) {
+    return
+  }
+
+  const hasGoogleSub = byName.has('google_sub')
+  const hasGoogleName = byName.has('google_name')
+  const hasAvatarUrl = byName.has('avatar_url')
+  const hasAuthProvider = byName.has('auth_provider')
+  const hasOnboarding = byName.has('onboarding_completed')
+
+  db.exec('PRAGMA foreign_keys = OFF;')
+  try {
+    db.exec('BEGIN IMMEDIATE;')
+    db.exec(`
+      CREATE TABLE users_new (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT,
+        google_sub TEXT UNIQUE,
+        google_name TEXT,
+        avatar_url TEXT,
+        auth_provider TEXT NOT NULL DEFAULT 'google',
+        onboarding_completed INTEGER NOT NULL DEFAULT 0,
+        display_name TEXT NOT NULL,
+        major TEXT CHECK (major IN ('ee', 'ce', 'other')),
+        entry_year INTEGER CHECK (entry_year IS NULL OR (entry_year BETWEEN 1395 AND 1410)),
+        role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+        is_test INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      INSERT INTO users_new (
+        id,
+        email,
+        password_hash,
+        google_sub,
+        google_name,
+        avatar_url,
+        auth_provider,
+        onboarding_completed,
+        display_name,
+        major,
+        entry_year,
+        role,
+        is_test,
+        created_at,
+        updated_at
+      )
+      SELECT
+        id,
+        email,
+        password_hash,
+        ${hasGoogleSub ? 'google_sub' : 'NULL'},
+        ${hasGoogleName ? 'google_name' : 'NULL'},
+        ${hasAvatarUrl ? 'avatar_url' : 'NULL'},
+        ${
+          hasAuthProvider
+            ? 'auth_provider'
+            : "CASE WHEN role = 'admin' AND password_hash IS NOT NULL THEN 'admin_password' ELSE 'google' END"
+        },
+        ${hasOnboarding ? 'onboarding_completed' : '1'},
+        display_name,
+        major,
+        entry_year,
+        role,
+        is_test,
+        created_at,
+        updated_at
+      FROM users;
+
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `)
+    db.exec('COMMIT;')
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK;')
+    } catch {
+      // Ignore rollback error if no active transaction
+    }
+    throw err
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;')
+  }
+}
+
+export function purgeExpiredOauthStates(
+  db: DatabaseSync,
+  nowMs = Date.now(),
+): number {
+  const result = db
+    .prepare('DELETE FROM oauth_states WHERE expires_at <= ?')
+    .run(nowMs)
+  return Number(result.changes)
+}
+
 export function initDatabase(databasePath: string): DatabaseSync {
   if (databasePath !== ':memory:') {
     const resolvedDir = path.dirname(path.resolve(databasePath))
@@ -126,8 +260,10 @@ export function initDatabase(databasePath: string): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON;')
   db.exec('PRAGMA busy_timeout = 5000;')
   db.exec(MIGRATIONS_SQL)
+  migrateLegacyUsersTableIfNeeded(db)
 
   const now = Date.now()
+  purgeExpiredOauthStates(db, now)
   db.prepare(
     `INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES ('competition_status', 'open', ?)`,
   ).run(now)

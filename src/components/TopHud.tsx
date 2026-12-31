@@ -1,6 +1,7 @@
 import type { AuthSession } from '../services/api.ts'
 import { BrandLogos } from './BrandLogos.tsx'
 import { TactileButton } from './ui/TactileButton.tsx'
+import { UserAvatar } from './ui/UserAvatar.tsx'
 
 interface TopHudProps {
   readonly completedCount: number
@@ -131,9 +132,14 @@ export function TopHud({
                       type="button"
                       onClick={onOpenProfile}
                       title={`پروفایل · اعتبار نشست: حدود ${sessionHoursLeft ?? 48} ساعت`}
-                      className="min-h-8 max-w-28 truncate rounded-md px-1.5 py-1 font-semibold text-[#0B1220] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#00629B]"
+                      className="inline-flex min-h-8 max-w-36 items-center gap-1.5 rounded-md px-1.5 py-1 font-semibold text-[#0B1220] hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-[#00629B]"
                     >
-                      {userLabel}
+                      <UserAvatar
+                        src={session.user.avatarUrl}
+                        name={userLabel ?? 'U'}
+                        size="sm"
+                      />
+                      <span className="truncate">{userLabel}</span>
                     </button>
                     <TactileButton
                       onClick={onSignOut}

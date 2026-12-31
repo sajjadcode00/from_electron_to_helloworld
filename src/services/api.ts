@@ -9,6 +9,10 @@ export interface AuthUser {
   readonly id: string
   readonly email: string
   readonly displayName: string
+  readonly googleName?: string | null
+  readonly avatarUrl?: string | null
+  readonly authProvider?: 'google' | 'admin_password'
+  readonly onboardingCompleted?: boolean
   readonly major?: MajorCode | null
   readonly entryYear?: number | null
   readonly role?: UserRole
@@ -113,6 +117,9 @@ export type CompetitionStatus = 'open' | 'paused' | 'ended'
 export interface PublicConfigResponse {
   readonly status: CompetitionStatus
   readonly notice: string
+  readonly googleAuthEnabled: boolean
+  readonly adminPasswordLoginEnabled: boolean
+  readonly allowNonGmail: boolean
 }
 
 export interface AdminStatsResponse {
@@ -219,11 +226,13 @@ export interface ProfileUpdatePayload {
   readonly displayName?: string
   readonly major?: MajorCode | null
   readonly entryYear?: number | null
+  readonly markOnboardingComplete?: boolean
 }
 
 export interface AuthService {
   readonly mode: 'local-mock' | 'remote-api'
   getSession(nowMs?: number): Promise<SessionLookupResult>
+  getGoogleAuthStartUrl(returnTo?: string): string
   loginWithGmail(email: string, password: string): Promise<SignInResult>
   registerWithGmail(payload: RegisterPayload): Promise<SignInResult>
   signInWithGmail(
@@ -695,6 +704,10 @@ export class LocalMockAdapter implements AuthService, LeaderboardService {
         displayName: cleanName,
         major: nextMajor,
         entryYear: nextYear,
+        onboardingCompleted:
+          payload.markOnboardingComplete === true
+            ? true
+            : session.user.onboardingCompleted,
       },
     }
     safeWriteStorage(SESSION_KEY, JSON.stringify(updatedSession))
@@ -805,8 +818,18 @@ export class LocalMockAdapter implements AuthService, LeaderboardService {
     return null
   }
 
+  getGoogleAuthStartUrl(_returnTo = '/'): string {
+    return '#local-mock-google-auth'
+  }
+
   async getPublicConfig(): Promise<PublicConfigResponse> {
-    return { status: 'open', notice: '' }
+    return {
+      status: 'open',
+      notice: '',
+      googleAuthEnabled: false,
+      adminPasswordLoginEnabled: true,
+      allowNonGmail: false,
+    }
   }
 
   async getLeaderboard(
@@ -964,6 +987,12 @@ export class HttpApiAdapter implements AuthService, LeaderboardService {
     return parsedBody as T
   }
 
+  getGoogleAuthStartUrl(returnTo = '/'): string {
+    const cleanReturnTo =
+      returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/'
+    return `${this.baseUrl}/auth/google/start?returnTo=${encodeURIComponent(cleanReturnTo)}`
+  }
+
   async getSession(nowMs = Date.now()): Promise<SessionLookupResult> {
     try {
       const data = await this.requestJson<{
@@ -971,6 +1000,10 @@ export class HttpApiAdapter implements AuthService, LeaderboardService {
           readonly id: string
           readonly email: string
           readonly displayName: string
+          readonly googleName?: string | null
+          readonly avatarUrl?: string | null
+          readonly authProvider?: 'google' | 'admin_password'
+          readonly onboardingCompleted?: boolean
           readonly major?: MajorCode | null
           readonly entryYear?: number | null
           readonly role?: UserRole
@@ -1083,50 +1116,10 @@ export class HttpApiAdapter implements AuthService, LeaderboardService {
     }
   }
 
-  async registerWithGmail(payload: RegisterPayload): Promise<SignInResult> {
-    try {
-      const data = await this.requestJson<{
-        readonly user: {
-          readonly id: string
-          readonly email: string
-          readonly displayName: string
-          readonly major?: MajorCode | null
-          readonly entryYear?: number | null
-          readonly role?: UserRole
-          readonly isTest?: boolean
-        }
-        readonly session: {
-          readonly createdAtMs: number
-          readonly expiresAtMs: number
-        }
-      }>('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: payload.email,
-          password: payload.password,
-          ...(payload.displayName?.trim()
-            ? { displayName: payload.displayName.trim() }
-            : {}),
-          major: payload.major ?? null,
-          entryYear: payload.entryYear ?? null,
-        }),
-      })
-
-      safeRemoveStorage(GUEST_MODE_KEY)
-      return {
-        ok: true,
-        session: {
-          token: 'cookie-session',
-          user: { ...data.user, isGuest: false },
-          createdAtMs: data.session.createdAtMs,
-          expiresAtMs: data.session.expiresAtMs,
-        },
-      }
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        return { ok: false, errorFa: err.message, retryable: err.retryable }
-      }
-      return { ok: false, errorFa: 'ثبت‌نام با خطا مواجه شد.', retryable: true }
+  async registerWithGmail(_payload: RegisterPayload): Promise<SignInResult> {
+    return {
+      ok: false,
+      errorFa: 'ثبت‌نام با رمز عبور غیرفعال است؛ لطفاً با حساب Google وارد شوید.',
     }
   }
 
@@ -1159,6 +1152,10 @@ export class HttpApiAdapter implements AuthService, LeaderboardService {
         readonly id: string
         readonly email: string
         readonly displayName: string
+        readonly googleName?: string | null
+        readonly avatarUrl?: string | null
+        readonly authProvider?: 'google' | 'admin_password'
+        readonly onboardingCompleted?: boolean
         readonly major?: MajorCode | null
         readonly entryYear?: number | null
         readonly role?: UserRole

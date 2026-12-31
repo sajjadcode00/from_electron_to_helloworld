@@ -37,7 +37,12 @@ async function main(): Promise<void> {
     if (existing) {
       db.prepare(`
         UPDATE users
-        SET password_hash = ?, role = 'admin', updated_at = ?
+        SET
+          password_hash = ?,
+          role = 'admin',
+          auth_provider = CASE WHEN google_sub IS NOT NULL THEN 'google' ELSE 'admin_password' END,
+          onboarding_completed = 1,
+          updated_at = ?
         WHERE id = ?
       `).run(passwordHash, now, existing.id)
       db.prepare('DELETE FROM stage_attempts WHERE user_id = ?').run(existing.id)
@@ -56,8 +61,8 @@ async function main(): Promise<void> {
       const id = crypto.randomUUID()
       db.prepare(`
         INSERT INTO users (
-          id, email, password_hash, display_name, major, entry_year, role, is_test, created_at, updated_at
-        ) VALUES (?, ?, ?, 'مدیر انجمن IEEE', NULL, NULL, 'admin', 0, ?, ?)
+          id, email, password_hash, auth_provider, onboarding_completed, display_name, major, entry_year, role, is_test, created_at, updated_at
+        ) VALUES (?, ?, ?, 'admin_password', 1, 'مدیر انجمن IEEE', NULL, NULL, 'admin', 0, ?, ?)
       `).run(id, emailCheck.email, passwordHash, now, now)
       recordAuditLog(db, {
         userId: id,

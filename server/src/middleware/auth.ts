@@ -14,6 +14,10 @@ export interface AuthenticatedContext {
     readonly id: string
     readonly email: string
     readonly displayName: string
+    readonly googleName: string | null
+    readonly avatarUrl: string | null
+    readonly authProvider: DbUserRow['auth_provider']
+    readonly onboardingCompleted: boolean
     readonly major: DbUserRow['major']
     readonly entryYear: number | null
     readonly role: DbUserRow['role']
@@ -92,6 +96,10 @@ interface JoinedSessionRow {
   readonly id: string
   readonly email: string
   readonly display_name: string
+  readonly google_name: string | null
+  readonly avatar_url: string | null
+  readonly auth_provider: DbUserRow['auth_provider']
+  readonly onboarding_completed: number
   readonly major: DbUserRow['major']
   readonly entry_year: number | null
   readonly role: DbUserRow['role']
@@ -112,6 +120,10 @@ function lookupSession(
       u.id,
       u.email,
       u.display_name,
+      u.google_name,
+      u.avatar_url,
+      u.auth_provider,
+      u.onboarding_completed,
       u.major,
       u.entry_year,
       u.role,
@@ -143,6 +155,10 @@ export function optionalAuthMiddleware(
           id: row.id,
           email: row.email,
           displayName: row.display_name,
+          googleName: row.google_name,
+          avatarUrl: row.avatar_url,
+          authProvider: row.auth_provider,
+          onboardingCompleted: row.onboarding_completed === 1,
           major: row.major,
           entryYear: row.entry_year,
           role: row.role,
@@ -192,6 +208,10 @@ export function requireAuthMiddleware(
         id: row.id,
         email: row.email,
         displayName: row.display_name,
+        googleName: row.google_name,
+        avatarUrl: row.avatar_url,
+        authProvider: row.auth_provider,
+        onboardingCompleted: row.onboarding_completed === 1,
         major: row.major,
         entryYear: row.entry_year,
         role: row.role,

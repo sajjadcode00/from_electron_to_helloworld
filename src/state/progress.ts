@@ -34,22 +34,32 @@ const GUEST_KEY = 'ethw:progress:guest:v1'
 const GUEST_STAGE1_PAYLOAD_KEY = 'ethw:guest_stage1_payload:v1'
 
 export function saveGuestStage1Payload(payload: Stage1SolutionPayload): void {
+  const serialized = JSON.stringify(payload)
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(GUEST_STAGE1_PAYLOAD_KEY, serialized)
     }
-    window.localStorage.setItem(GUEST_STAGE1_PAYLOAD_KEY, JSON.stringify(payload))
   } catch {
-    // Ignore storage errors.
+    // Ignore sessionStorage errors.
+  }
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(GUEST_STAGE1_PAYLOAD_KEY, serialized)
+    }
+  } catch {
+    // Ignore localStorage errors.
   }
 }
 
 export function loadGuestStage1Payload(): Stage1SolutionPayload | null {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
+    if (typeof window === 'undefined') {
       return null
     }
-    const raw = window.localStorage.getItem(GUEST_STAGE1_PAYLOAD_KEY)
+    const raw =
+      window.sessionStorage?.getItem(GUEST_STAGE1_PAYLOAD_KEY) ??
+      window.localStorage?.getItem(GUEST_STAGE1_PAYLOAD_KEY) ??
+      null
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<Stage1SolutionPayload>
     if (
@@ -71,11 +81,18 @@ export function loadGuestStage1Payload(): Stage1SolutionPayload | null {
 
 export function clearGuestStage1Payload(): void {
   try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(GUEST_STAGE1_PAYLOAD_KEY)
+    }
+  } catch {
+    // Ignore sessionStorage errors.
+  }
+  try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(GUEST_STAGE1_PAYLOAD_KEY)
     }
   } catch {
-    // Ignore storage errors.
+    // Ignore localStorage errors.
   }
 }
 

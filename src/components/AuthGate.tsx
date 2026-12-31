@@ -1,76 +1,87 @@
 import { useId, useState, type FormEvent } from 'react'
-import type { MajorCode, RegisterPayload, SignInResult } from '../services/api.ts'
+import type { SignInResult } from '../services/api.ts'
 import { BrandLogos } from './BrandLogos.tsx'
-import { SegmentedTabs, type SegmentedTabItem } from './ui/SegmentedTabs.tsx'
 import { TactileButton } from './ui/TactileButton.tsx'
-
-type AuthMode = 'login' | 'register'
 
 interface AuthGateProps {
   readonly expiredNotice: boolean
+  readonly authErrorFa: string | null
   readonly networkErrorFa: string | null
+  readonly googleAuthEnabled: boolean
+  readonly adminPasswordLoginEnabled: boolean
   readonly isLocalMock: boolean
-  readonly onLogin: (email: string, password: string) => Promise<SignInResult>
-  readonly onRegister: (payload: RegisterPayload) => Promise<SignInResult>
+  readonly onGoogleSignIn: () => void
+  readonly onAdminLogin: (
+    email: string,
+    password: string,
+  ) => Promise<SignInResult>
   readonly onEnterGuest: () => Promise<void>
   readonly onOpenRulesPrivacy: (tab?: 'rules' | 'privacy') => void
   readonly onRetryConnection: () => void
 }
 
-const AUTH_TABS: readonly SegmentedTabItem<AuthMode>[] = [
-  { id: 'login', label: 'ورود' },
-  { id: 'register', label: 'ثبت‌نام' },
-]
-
-const ENTRY_YEARS = [1398, 1399, 1400, 1401, 1402, 1403, 1404, 1405] as const
+export function GoogleMarkIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5 shrink-0"
+      aria-hidden="true"
+    >
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  )
+}
 
 export function AuthGate({
   expiredNotice,
+  authErrorFa,
   networkErrorFa,
+  googleAuthEnabled,
+  adminPasswordLoginEnabled,
   isLocalMock,
-  onLogin,
-  onRegister,
+  onGoogleSignIn,
+  onAdminLogin,
   onEnterGuest,
   onOpenRulesPrivacy,
   onRetryConnection,
 }: AuthGateProps) {
   const emailId = useId()
   const passwordId = useId()
-  const nameId = useId()
-  const majorId = useId()
-  const yearId = useId()
 
-  const [mode, setMode] = useState<AuthMode>('login')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [displayName, setDisplayName] = useState('')
-  const [major, setMajor] = useState<MajorCode | ''>('')
-  const [entryYear, setEntryYear] = useState<string>('')
-  const [errorFa, setErrorFa] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
+  const [adminModalOpen, setAdminModalOpen] = useState(false)
+  const [adminEmail, setAdminEmail] = useState('')
+  const [adminPassword, setAdminPassword] = useState('')
+  const [adminErrorFa, setAdminErrorFa] = useState<string | null>(null)
+  const [submittingAdmin, setSubmittingAdmin] = useState(false)
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleAdminSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setErrorFa(null)
-    setSubmitting(true)
+    setAdminErrorFa(null)
+    setSubmittingAdmin(true)
     try {
-      const res =
-        mode === 'login'
-          ? await onLogin(email, password)
-          : await onRegister({
-              email,
-              password,
-              displayName: displayName.trim() || undefined,
-              major: major === '' ? null : major,
-              entryYear: entryYear === '' ? null : Number(entryYear),
-            })
-
+      const res = await onAdminLogin(adminEmail, adminPassword)
       if (!res.ok) {
-        setErrorFa(res.errorFa)
+        setAdminErrorFa(res.errorFa)
+      } else {
+        setAdminModalOpen(false)
       }
     } finally {
-      setSubmitting(false)
+      setSubmittingAdmin(false)
     }
   }
 
@@ -104,8 +115,9 @@ export function AuthGate({
               </span>
             </h1>
             <p className="mt-2 text-sm leading-[1.75] text-slate-600">
-              برای دسترسی به هر ۸ مرحله، ثبت امتیاز رسمی و جدول رتبه‌بندی با
-              حساب جیمیل وارد شوید — یا به‌صورت مهمان مرحلهٔ ۱ را امتحان کنید.
+              سفر مهندسی ۸ مرحله‌ای از قانون اهم تا اجرای برنامه روی پردازندهٔ ۸
+              بیتی — با حساب Google وارد شوید یا مرحلهٔ ۱ را به‌صورت مهمان
+              امتحان کنید.
             </p>
           </div>
 
@@ -114,8 +126,17 @@ export function AuthGate({
               role="alert"
               className="mt-4 border-s-2 border-amber-600 bg-amber-50 px-4 py-3 text-xs font-semibold leading-6 text-amber-950"
             >
-              برای امنیت حساب، نشست شما پس از ۲ روز منقضی شد. لطفاً دوباره
-              وارد شوید.
+              برای امنیت حساب، نشست شما پس از ۲ روز منقضی شد. لطفاً دوباره با
+              حساب Google وارد شوید.
+            </div>
+          ) : null}
+
+          {authErrorFa ? (
+            <div
+              role="alert"
+              className="mt-4 border-s-2 border-red-600 bg-red-50 px-4 py-3 text-xs font-semibold leading-6 text-red-800"
+            >
+              {authErrorFa}
             </div>
           ) : null}
 
@@ -135,227 +156,178 @@ export function AuthGate({
             </div>
           ) : null}
 
-          <div className="mt-5">
-            <SegmentedTabs
-              ariaLabel="ورود یا ثبت‌نام"
-              items={AUTH_TABS}
-              value={mode}
-              onChange={(next) => {
-                setMode(next)
-                setErrorFa(null)
-              }}
-              className="border-slate-200 bg-slate-100"
-              pillClassName="bg-[#00629B]"
-              activeTextClassName="text-white"
-              inactiveTextClassName="text-slate-600 hover:text-[#0B1220]"
-            />
+          {!googleAuthEnabled && !isLocalMock ? (
+            <div
+              role="status"
+              className="mt-4 border-s-2 border-amber-500 bg-amber-50/80 px-4 py-3 text-xs leading-6 text-amber-950"
+            >
+              ورود با حساب Google هنوز روی این سرور پیکربندی نشده است. فعلاً
+              می‌توانید مرحلهٔ ۱ را به‌صورت مهمان آزمایش کنید.
+            </div>
+          ) : null}
+
+          {isLocalMock ? (
+            <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs leading-6 text-slate-600">
+              حالت پیش‌نمایش محلی فعال است (اطلاعات فقط روی همین دستگاه ذخیره
+              می‌شود).
+            </p>
+          ) : null}
+
+          <div className="mt-6 space-y-3">
+            <TactileButton
+              type="button"
+              disabled={!googleAuthEnabled && !isLocalMock}
+              onClick={onGoogleSignIn}
+              className="flex min-h-12 w-full items-center justify-center gap-3 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-[#0B1220] hover:border-[#00629B] hover:bg-[#EEF6FB] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <GoogleMarkIcon />
+              <span>ورود با حساب Google</span>
+            </TactileButton>
+
+            <TactileButton
+              type="button"
+              onClick={() => void onEnterGuest()}
+              className="min-h-11 w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-[#00629B]/40 hover:bg-white hover:text-[#0B1220]"
+            >
+              ورود به‌عنوان مهمان (فقط مرحلهٔ ۱)
+            </TactileButton>
           </div>
 
-          <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor={emailId}
-                className="mb-1.5 block text-xs font-semibold text-[#0B1220]"
-              >
-                آدرس جیمیل
-              </label>
-              <input
-                id={emailId}
-                name="email"
-                type="email"
-                autoComplete="email"
-                spellCheck={false}
-                required
-                dir="ltr"
-                placeholder="you@gmail.com…"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-sm text-[#0B1220] placeholder:text-slate-400 focus-visible:border-[#00629B] focus-visible:outline-2 focus-visible:outline-[#00629B]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor={passwordId}
-                className="mb-1.5 block text-xs font-semibold text-[#0B1220]"
-              >
-                رمز عبور {mode === 'register' ? '(حداقل ۸ کاراکتر)' : ''}
-              </label>
-              <div className="relative">
-                <input
-                  id={passwordId}
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={
-                    mode === 'login' ? 'current-password' : 'new-password'
-                  }
-                  required
-                  minLength={mode === 'register' ? 8 : 1}
-                  dir="ltr"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="min-h-11 w-full rounded-lg border border-slate-300 bg-white py-2 pl-3.5 pr-12 font-mono text-sm text-[#0B1220] placeholder:text-slate-400 focus-visible:border-[#00629B] focus-visible:outline-2 focus-visible:outline-[#00629B]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((p) => !p)}
-                  aria-label={
-                    showPassword ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور'
-                  }
-                  className="absolute inset-y-0 right-1 my-1 inline-flex min-w-10 items-center justify-center rounded-md px-2 text-slate-500 hover:bg-slate-100 hover:text-[#0B1220] focus-visible:outline-2 focus-visible:outline-[#00629B]"
-                >
-                  {showPassword ? (
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="h-4 w-4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      aria-hidden="true"
-                    >
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                      <line x1="1" y1="1" x2="23" y2="23" />
-                    </svg>
-                  ) : (
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="h-4 w-4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      aria-hidden="true"
-                    >
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {mode === 'register' ? (
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <div>
-                  <label
-                    htmlFor={nameId}
-                    className="mb-1 block text-xs font-semibold text-[#0B1220]"
-                  >
-                    نام نمایشی (اختیاری — پیشنهادی برای جدول امتیازات)
-                  </label>
-                  <input
-                    id={nameId}
-                    name="displayName"
-                    type="text"
-                    maxLength={40}
-                    placeholder="مثلاً: سجاد…"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1220] placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#00629B]"
-                  />
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor={majorId}
-                      className="mb-1 block text-xs font-semibold text-[#0B1220]"
-                    >
-                      رشته تحصیلی (اختیاری)
-                    </label>
-                    <select
-                      id={majorId}
-                      value={major}
-                      onChange={(e) =>
-                        setMajor(e.target.value as MajorCode | '')
-                      }
-                      className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1220] focus-visible:outline-2 focus-visible:outline-[#00629B]"
-                    >
-                      <option value="">ترجیح می‌دهم مشخص نکنم</option>
-                      <option value="ee">مهندسی برق</option>
-                      <option value="ce">مهندسی کامپیوتر</option>
-                      <option value="other">سایر</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor={yearId}
-                      className="mb-1 block text-xs font-semibold text-[#0B1220]"
-                    >
-                      سال ورودی (اختیاری)
-                    </label>
-                    <select
-                      id={yearId}
-                      value={entryYear}
-                      onChange={(e) => setEntryYear(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-[#0B1220] focus-visible:outline-2 focus-visible:outline-[#00629B]"
-                    >
-                      <option value="">مشخص نشده</option>
-                      {ENTRY_YEARS.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            {isLocalMock ? (
-              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs leading-6 text-slate-600">
-                حالت پیش‌نمایش محلی فعال است (اطلاعات فقط روی همین دستگاه ذخیره می‌شود).
-              </p>
-            ) : null}
-
-            {errorFa ? (
-              <div
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
-              >
-                {errorFa}
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
-              <TactileButton
-                type="submit"
-                disabled={submitting}
-                className="min-h-11 flex-1 rounded-lg bg-[#00629B] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#004E7C] disabled:opacity-50"
-              >
-                <span>
-                  {submitting
-                    ? 'لطفاً صبر کنید…'
-                    : mode === 'login'
-                      ? 'ورود به آزمایشگاه'
-                      : 'ساخت حساب و شروع'}
-                </span>
-              </TactileButton>
-
-              <TactileButton
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+            <div className="flex items-center gap-3">
+              <button
                 type="button"
-                onClick={() => void onEnterGuest()}
-                className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#0B1220] hover:border-[#00629B] hover:bg-[#EEF6FB]"
+                onClick={() => onOpenRulesPrivacy('rules')}
+                className="font-semibold text-[#00629B] hover:underline focus-visible:outline-2 focus-visible:outline-[#00629B]"
               >
-                <span>ورود به‌عنوان مهمان (فقط مرحلهٔ ۱)</span>
-              </TactileButton>
+                قوانین امتیازدهی
+              </button>
+              <span aria-hidden="true" className="text-slate-300">
+                ·
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenRulesPrivacy('privacy')}
+                className="font-semibold text-slate-600 hover:text-[#00629B] hover:underline focus-visible:outline-2 focus-visible:outline-[#00629B]"
+              >
+                حریم خصوصی
+              </button>
             </div>
-          </form>
 
-          <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-3.5 text-xs text-slate-500">
-            <span>اعتبار نشست: ۴۸ ساعت</span>
-            <button
-              type="button"
-              onClick={() => onOpenRulesPrivacy('rules')}
-              className="min-h-9 rounded-md px-2 py-1 font-semibold text-[#00629B] hover:bg-[#EEF6FB] focus-visible:outline-2 focus-visible:outline-[#00629B]"
-            >
-              قوانین و حریم خصوصی
-            </button>
+            {adminPasswordLoginEnabled ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminErrorFa(null)
+                  setAdminModalOpen(true)
+                }}
+                className="text-[11px] font-medium text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-[#00629B]"
+              >
+                ورود مدیر
+              </button>
+            ) : null}
           </div>
         </div>
       </section>
+
+      {adminModalOpen && adminPasswordLoginEnabled ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="ورود مدیر سامانه"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAdminModalOpen(false)
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white text-[#0B1220] shadow-sm">
+            <div aria-hidden="true" className="h-1 w-full bg-[#00629B]" />
+            <div className="p-5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h2 className="text-sm font-extrabold text-[#0B1220]">
+                  ورود مدیر سامانه
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setAdminModalOpen(false)}
+                  className="rounded px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+                >
+                  بستن ✕
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => void handleAdminSubmit(e)}
+                className="mt-4 space-y-3"
+              >
+                <div>
+                  <label
+                    htmlFor={emailId}
+                    className="mb-1 block text-xs font-semibold text-[#0B1220]"
+                  >
+                    ایمیل مدیر
+                  </label>
+                  <input
+                    id={emailId}
+                    type="email"
+                    required
+                    dir="ltr"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    placeholder="admin@gmail.com"
+                    className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-[#0B1220]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={passwordId}
+                    className="mb-1 block text-xs font-semibold text-[#0B1220]"
+                  >
+                    رمز عبور
+                  </label>
+                  <input
+                    id={passwordId}
+                    type="password"
+                    required
+                    dir="ltr"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-[#0B1220]"
+                  />
+                </div>
+
+                {adminErrorFa ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                  >
+                    {adminErrorFa}
+                  </div>
+                ) : null}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <TactileButton
+                    type="button"
+                    onClick={() => setAdminModalOpen(false)}
+                    className="min-h-10 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-600"
+                  >
+                    انصراف
+                  </TactileButton>
+                  <TactileButton
+                    type="submit"
+                    disabled={submittingAdmin}
+                    className="min-h-10 rounded-lg bg-[#00629B] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#004E7C] disabled:opacity-50"
+                  >
+                    {submittingAdmin ? 'در حال بررسی…' : 'ورود'}
+                  </TactileButton>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

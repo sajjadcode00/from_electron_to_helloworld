@@ -55,6 +55,43 @@ export function hashSessionToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex')
 }
 
+export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000 // 10 minutes
+
+export function generateOauthState(): string {
+  return crypto.randomBytes(32).toString('base64url')
+}
+
+export function generatePkceVerifier(): string {
+  return crypto.randomBytes(32).toString('base64url')
+}
+
+export function computePkceChallenge(codeVerifier: string): string {
+  return crypto.createHash('sha256').update(codeVerifier).digest('base64url')
+}
+
+/**
+ * Only allows safe relative app paths starting with a single `/`
+ * (rejects `//`, `\`, scheme prefixes, or control chars to prevent open redirects).
+ */
+export function sanitizeReturnTo(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    return '/'
+  }
+  const trimmed = raw.trim()
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('\r') ||
+    trimmed.includes('\n') ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+  ) {
+    return '/'
+  }
+  return trimmed
+}
+
 export function validateEmailAddress(
   rawEmail: string,
   allowNonGmail: boolean,

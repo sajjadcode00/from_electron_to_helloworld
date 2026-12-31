@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { AuthUser, MajorCode, ProfileUpdatePayload } from '../services/api.ts'
 import { TactileButton } from './ui/TactileButton.tsx'
+import { UserAvatar } from './ui/UserAvatar.tsx'
 
 interface ProfileModalProps {
   readonly open: boolean
@@ -49,8 +50,10 @@ export function ProfileModal({
     setSaved(false)
     setSaving(true)
     try {
+      const fallbackName =
+        user.googleName?.trim() || user.email.split('@')[0] || user.displayName
       await onSave({
-        displayName: displayName.trim() || user.displayName,
+        displayName: displayName.trim() || fallbackName,
         major: major === '' ? null : major,
         entryYear: entryYear === '' ? null : Number(entryYear),
       })
@@ -83,18 +86,28 @@ export function ProfileModal({
         <div aria-hidden="true" className="h-1 w-full bg-[#00629B]" />
         <div className="p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
-            <div>
-              <h2 className="text-base font-extrabold text-[#0B1220]">
-                پروفایل دانشجو
-              </h2>
-              <p dir="ltr" className="mt-0.5 font-mono text-xs text-slate-500">
-                {user.email}
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <UserAvatar
+                src={user.avatarUrl}
+                name={user.displayName}
+                size="md"
+              />
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-[#0B1220]">
+                  پروفایل دانشجو
+                </h2>
+                <p dir="ltr" className="mt-0.5 truncate font-mono text-xs text-slate-500">
+                  {user.email}
+                </p>
+                <span className="mt-1 inline-block rounded bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#047857]">
+                  تأییدشده توسط Google
+                </span>
+              </div>
             </div>
             <TactileButton
               aria-label="بستن پروفایل"
               onClick={onClose}
-              className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="min-h-10 shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
               بستن ✕
             </TactileButton>
@@ -106,12 +119,13 @@ export function ProfileModal({
                 htmlFor={nameId}
                 className="mb-1.5 block text-xs font-semibold text-[#0B1220]"
               >
-                نام نمایشی در جدول امتیازات و کارت اتمام
+                نام مستعار در جدول امتیازات و کارت اتمام (اختیاری)
               </label>
               <input
                 id={nameId}
                 type="text"
                 maxLength={40}
+                placeholder={user.googleName || user.displayName}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-[#0B1220] focus-visible:outline-2 focus-visible:outline-[#00629B]"

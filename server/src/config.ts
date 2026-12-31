@@ -7,6 +7,11 @@ export interface ServerConfig {
   readonly corsOrigin: string
   readonly trustProxy: boolean
   readonly allowNonGmail: boolean
+  readonly googleClientId: string
+  readonly googleClientSecret: string
+  readonly googleRedirectUri: string
+  readonly appPublicUrl: string
+  readonly enableAdminPasswordLogin: boolean
   readonly adminEmail: string
   readonly adminPassword: string
   readonly authRateLimitMax: number
@@ -45,6 +50,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     corsOrigin: env.CORS_ORIGIN?.trim() || 'http://localhost:5173',
     trustProxy: parseBool(env.TRUST_PROXY, false),
     allowNonGmail: parseBool(env.ALLOW_NON_GMAIL, false),
+    googleClientId: env.GOOGLE_CLIENT_ID?.trim() || '',
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET?.trim() || '',
+    googleRedirectUri:
+      env.GOOGLE_REDIRECT_URI?.trim() ||
+      'http://localhost:5173/api/auth/google/callback',
+    appPublicUrl: (
+      env.APP_PUBLIC_URL?.trim() || 'http://localhost:5173'
+    ).replace(/\/+$/, ''),
+    enableAdminPasswordLogin: parseBool(env.ENABLE_ADMIN_PASSWORD_LOGIN, true),
     adminEmail: env.ADMIN_EMAIL?.trim().toLowerCase() || '',
     adminPassword: env.ADMIN_PASSWORD || '',
     authRateLimitMax: parsePositiveInt(env.AUTH_RATE_LIMIT_MAX, 10),

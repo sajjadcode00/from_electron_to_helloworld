@@ -11,6 +11,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ServerConfig } from './config.ts'
 import { getAppSettings } from './db.ts'
 import { AppError, sendError } from './errors.ts'
+import type { GoogleOAuthClient } from './googleAuth.ts'
 import { requestLoggerMiddleware, writeLog } from './logger.ts'
 import { createAdminRouter } from './routes/admin.ts'
 import { createAuthRouter } from './routes/auth.ts'
@@ -22,6 +23,7 @@ export interface CreateAppOptions {
   readonly config: ServerConfig
   readonly nowProvider?: () => number
   readonly silentLogger?: boolean
+  readonly googleOAuthClient?: GoogleOAuthClient
 }
 
 const RATE_LIMIT_PAYLOAD = {
@@ -41,7 +43,13 @@ function parseCorsOrigins(raw: string): string | string[] {
 }
 
 export function createApp(options: CreateAppOptions): Express {
-  const { db, config, nowProvider = Date.now, silentLogger = false } = options
+  const {
+    db,
+    config,
+    nowProvider = Date.now,
+    silentLogger = false,
+    googleOAuthClient,
+  } = options
   const app = express()
 
   app.set('trust proxy', config.trustProxy)
@@ -105,12 +113,26 @@ export function createApp(options: CreateAppOptions): Express {
 
   app.get('/api/public/config', (_req: Request, res: Response) => {
     const settings = getAppSettings(db)
-    res.status(200).json(settings)
+    res.status(200).json({
+      ...settings,
+      googleAuthEnabled: Boolean(
+        config.googleClientId && config.googleClientSecret,
+      ),
+      adminPasswordLoginEnabled: config.enableAdminPasswordLogin,
+      allowNonGmail: config.allowNonGmail,
+    })
   })
 
   app.use(
     '/api/auth',
-    createAuthRouter({ db, config, authLimiter, nowProvider }),
+    createAuthRouter({
+      db,
+      config,
+      authLimiter,
+      nowProvider,
+      googleOAuthClient,
+      silentLogger,
+    }),
   )
 
   const { stagesRouter, progressRouter } = createStagesRouter({

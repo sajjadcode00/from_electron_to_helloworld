@@ -26,7 +26,7 @@ Electron → LED & Ohm's Law → Transistor → NAND Gates → Binary Adder → 
 ## About the Project
 
 - **Deterministic Simulation Engine:** Pure TypeScript electrical, logic, ALU, assembler, and CPU models shared across both browser labs and server-side verification (`src/engine/`).
-- **Auth & Guest Access:** Stage 1 is open to guests; Stages 2–8 unlock with Gmail login (`scrypt` password hashes + 48-hour `HttpOnly` sessions).
+- **Auth & Guest Access:** Stage 1 is open to guests; Stages 2–8 unlock with **Google Sign-In** (OAuth 2.0 + PKCE, optional nickname onboarding, and 48-hour `HttpOnly` sessions).
 - **Competitive Scoring & Rivalry:** Server-verified scoring (hints/mistakes penalties + zero-hint/Code Golf bonuses) with an EE vs. CE faculty leaderboard and major/entry-year filters.
 - **Completion Card & Admin Console:** Generates a local `1080×1350` PNG certificate with a QR code, plus a dedicated role-isolated Admin Console (`overview`, `users`, `competition control`, `audit logs`, and `BOM CSV` export).
 
@@ -82,6 +82,11 @@ PORT=3001
 NODE_ENV=development
 DATABASE_PATH=./server/data/app.db
 CORS_ORIGIN=http://localhost:5173
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:5173/api/auth/google/callback
+APP_PUBLIC_URL=http://localhost:5173
+ENABLE_ADMIN_PASSWORD_LOGIN=true
 ADMIN_EMAIL=admin@gmail.com
 ADMIN_PASSWORD=change-this-password
 ```
@@ -92,7 +97,7 @@ ADMIN_PASSWORD=change-this-password
 npm run admin:seed
 ```
 
-> The admin account is strictly a management role (analytics, user recovery, competition state, CSV export) and cannot play or appear on the leaderboard.
+> The admin account is strictly a management role (analytics, user recovery, competition state, CSV export) and cannot play or appear on the leaderboard. Set `ENABLE_ADMIN_PASSWORD_LOGIN=false` in production after `ADMIN_EMAIL` logs in via Google.
 
 ### 4. Run Backend + Frontend (2 Terminals)
 

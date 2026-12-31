@@ -5,6 +5,8 @@ export type ApiErrorCode =
   | 'UNAUTHORIZED'
   | 'SESSION_EXPIRED'
   | 'FORBIDDEN'
+  | 'GONE'
+  | 'GOOGLE_NOT_CONFIGURED'
   | 'COMPETITION_PAUSED'
   | 'COMPETITION_ENDED'
   | 'NOT_FOUND'

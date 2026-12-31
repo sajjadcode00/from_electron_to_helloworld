@@ -43,7 +43,6 @@ import {
   type LeaderboardFilters,
   type ProfileUpdatePayload,
   type PublicConfigResponse,
-  type RegisterPayload,
   type SignInResult,
 } from './services/api.ts'
 import {
@@ -83,6 +82,43 @@ const RulesPrivacyModal = lazy(
 )
 const ProfileModal = lazy(() => import('./components/ProfileModal.tsx'))
 const AdminPanel = lazy(() => import('./components/AdminPanel.tsx'))
+const NicknameOnboardingModal = lazy(
+  () => import('./components/NicknameOnboardingModal.tsx'),
+)
+
+const POST_AUTH_STAGE_KEY = 'ethw:post_auth_stage:v1'
+
+function mapAuthErrorCodeToFa(code: string): string {
+  switch (code) {
+    case 'cancelled':
+      return 'ورود با حساب Google لغو شد.'
+    case 'invalid_state':
+      return 'اعتبار درخواست ورود منقضی شد؛ لطفاً دوباره تلاش کنید.'
+    case 'email_unverified':
+      return 'ایمیل این حساب Google تأیید نشده است.'
+    case 'gmail_only':
+      return 'لطفاً با یک حساب Gmail وارد شوید.'
+    case 'google_unreachable':
+      return 'ارتباط با Google موقتاً برقرار نشد؛ کمی بعد دوباره تلاش کنید.'
+    default:
+      return 'ورود انجام نشد؛ لطفاً دوباره تلاش کنید.'
+  }
+}
+
+function consumeUrlAuthErrorFa(): string | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  const url = new URL(window.location.href)
+  const raw = url.searchParams.get('auth_error')
+  if (!raw) {
+    return null
+  }
+  url.searchParams.delete('auth_error')
+  const cleaned = `${url.pathname}${url.search}${url.hash}` || '/'
+  window.history.replaceState({}, '', cleaned)
+  return mapAuthErrorCodeToFa(raw)
+}
 
 const STAGE_ORDER_TO_ID: Readonly<Record<number, string>> = Object.fromEntries(
   STAGES.map((s) => [s.order, s.id]),
@@ -193,6 +229,9 @@ export function App() {
   const [session, setSession] = useState<AuthSession | null>(null)
   const [authReady, setAuthReady] = useState(false)
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false)
+  const [authErrorFa, setAuthErrorFa] = useState<string | null>(() =>
+    consumeUrlAuthErrorFa(),
+  )
   const [authNetworkErrorFa, setAuthNetworkErrorFa] = useState<string | null>(
     null,
   )
@@ -228,8 +267,14 @@ export function App() {
   const [publicConfig, setPublicConfig] = useState<PublicConfigResponse>({
     status: 'open',
     notice: '',
+    googleAuthEnabled: false,
+    adminPasswordLoginEnabled: true,
+    allowNonGmail: false,
   })
   const [guestModalTargetOrder, setGuestModalTargetOrder] = useState<
+    number | null
+  >(null)
+  const [pendingUnlockStageOrder, setPendingUnlockStageOrder] = useState<
     number | null
   >(null)
   const [sessionHoursLeft, setSessionHoursLeft] = useState<number | null>(null)
@@ -302,7 +347,14 @@ export function App() {
     const [res, cfg] = await Promise.all([
       apiClient.getSession(),
       apiClient.getPublicConfig().catch(
-        () => ({ status: 'open', notice: '' }) as PublicConfigResponse,
+        () =>
+          ({
+            status: 'open',
+            notice: '',
+            googleAuthEnabled: false,
+            adminPasswordLoginEnabled: true,
+            allowNonGmail: false,
+          }) as PublicConfigResponse,
       ),
     ])
     setPublicConfig(cfg)
@@ -319,9 +371,54 @@ export function App() {
     if (res.session) {
       setSession(res.session)
       if (res.session.user.role !== 'admin') {
-        setProgress(loadProgressForUser(res.session.user.id))
         if (!res.session.user.isGuest) {
+          const merged = mergeGuestStage1IntoUser(res.session.user.id)
+          setProgress(merged)
+
+          const guestStage1Payload = loadGuestStage1Payload()
+          if (guestStage1Payload && apiClient.mode === 'remote-api') {
+            try {
+              await apiClient.startStage(1)
+              const outcome = await apiClient.submitStageSolution(
+                1,
+                guestStage1Payload,
+              )
+              if (outcome.ok) {
+                clearGuestStage1Payload()
+              }
+            } catch {
+              // Keep payload if offline temporarily
+            }
+          }
           await syncServerProgress(res.session.user.id)
+
+          try {
+            const rawTarget = window.sessionStorage?.getItem(POST_AUTH_STAGE_KEY)
+            if (rawTarget) {
+              window.sessionStorage.removeItem(POST_AUTH_STAGE_KEY)
+              const parsedOrder = Number(rawTarget)
+              if (Number.isInteger(parsedOrder) && parsedOrder >= 1 && parsedOrder <= STAGES.length) {
+                if (res.session.user.onboardingCompleted === false) {
+                  setPendingUnlockStageOrder(parsedOrder)
+                } else {
+                  hintsUsedRef.current = 0
+                  mistakesRef.current = 0
+                  timerRef.current = startOrResumeTimer(
+                    createStageTimer(0),
+                    Date.now(),
+                  )
+                  if (apiClient.mode === 'remote-api') {
+                    void apiClient.startStage(parsedOrder).catch(() => {})
+                  }
+                  setSelectedOrder(parsedOrder)
+                }
+              }
+            }
+          } catch {
+            // Ignore sessionStorage read errors
+          }
+        } else {
+          setProgress(loadProgressForUser(res.session.user.id))
         }
         void refreshLeaderboard(res.session.user.id)
       }
@@ -493,26 +590,43 @@ export function App() {
     [guestModalTargetOrder, refreshLeaderboard, syncServerProgress],
   )
 
-  const handleLogin = useCallback(
+  const handleAdminLogin = useCallback(
     async (email: string, password: string): Promise<SignInResult> => {
       const res = await apiClient.loginWithGmail(email, password)
       if (!res.ok) {
         return res
       }
+      setAuthErrorFa(null)
       await finalizeAuthenticatedEntry(res.session)
       return res
     },
     [finalizeAuthenticatedEntry],
   )
 
-  const handleRegister = useCallback(
-    async (payload: RegisterPayload): Promise<SignInResult> => {
-      const res = await apiClient.registerWithGmail(payload)
-      if (!res.ok) {
-        return res
+  const handleGoogleSignIn = useCallback(
+    (targetStageOrder?: number | null) => {
+      setAuthErrorFa(null)
+      if (targetStageOrder !== null && targetStageOrder !== undefined) {
+        try {
+          window.sessionStorage?.setItem(
+            POST_AUTH_STAGE_KEY,
+            String(targetStageOrder),
+          )
+        } catch {
+          // Ignore sessionStorage errors
+        }
       }
-      await finalizeAuthenticatedEntry(res.session)
-      return res
+      if (apiClient.mode === 'local-mock') {
+        void apiClient
+          .signInWithGmail('student@gmail.com', 'دانشجوی آزمایشگاه')
+          .then(async (res) => {
+            if (res.ok) {
+              await finalizeAuthenticatedEntry(res.session)
+            }
+          })
+        return
+      }
+      window.location.assign(apiClient.getGoogleAuthStartUrl('/'))
     },
     [finalizeAuthenticatedEntry],
   )
@@ -520,6 +634,7 @@ export function App() {
   const handleEnterGuest = useCallback(async () => {
     const guestSession = await apiClient.enterGuestMode()
     setSessionExpiredNotice(false)
+    setAuthErrorFa(null)
     setAuthNetworkErrorFa(null)
     setOutageBanner(null)
     setSession(guestSession)
@@ -769,6 +884,27 @@ export function App() {
     [handleUpdateProfile],
   )
 
+  const handleCompleteOnboarding = useCallback(
+    async (payload: ProfileUpdatePayload) => {
+      await handleUpdateProfile({
+        ...payload,
+        markOnboardingComplete: true,
+      })
+      if (pendingUnlockStageOrder !== null) {
+        const order = pendingUnlockStageOrder
+        setPendingUnlockStageOrder(null)
+        hintsUsedRef.current = 0
+        mistakesRef.current = 0
+        timerRef.current = startOrResumeTimer(createStageTimer(0), Date.now())
+        if (apiClient.mode === 'remote-api') {
+          void apiClient.startStage(order).catch(() => {})
+        }
+        setSelectedOrder(order)
+      }
+    },
+    [handleUpdateProfile, pendingUnlockStageOrder],
+  )
+
   const currentStage = useMemo(
     () =>
       selectedOrder !== null
@@ -1014,10 +1150,15 @@ export function App() {
             ) : !session ? (
               <AuthGate
                 expiredNotice={sessionExpiredNotice}
+                authErrorFa={authErrorFa}
                 networkErrorFa={authNetworkErrorFa}
+                googleAuthEnabled={publicConfig.googleAuthEnabled}
+                adminPasswordLoginEnabled={
+                  publicConfig.adminPasswordLoginEnabled
+                }
                 isLocalMock={apiClient.mode === 'local-mock'}
-                onLogin={handleLogin}
-                onRegister={handleRegister}
+                onGoogleSignIn={() => handleGoogleSignIn(null)}
+                onAdminLogin={handleAdminLogin}
                 onEnterGuest={handleEnterGuest}
                 onOpenRulesPrivacy={(tab = 'rules') =>
                   setRulesModalState({ open: true, tab })
@@ -1094,12 +1235,23 @@ export function App() {
           <GuestGateModal
             open={guestModalTargetOrder !== null}
             targetStageOrder={guestModalTargetOrder}
-            onLogin={handleLogin}
-            onRegister={handleRegister}
+            googleAuthEnabled={publicConfig.googleAuthEnabled}
+            isLocalMock={apiClient.mode === 'local-mock'}
+            onGoogleSignIn={(order) => handleGoogleSignIn(order)}
             onClose={() => setGuestModalTargetOrder(null)}
           />
 
           <Suspense fallback={null}>
+            {session &&
+            !session.user.isGuest &&
+            session.user.role !== 'admin' &&
+            session.user.onboardingCompleted === false ? (
+              <NicknameOnboardingModal
+                open
+                user={session.user}
+                onComplete={handleCompleteOnboarding}
+              />
+            ) : null}
             {leaderboardOpen ? (
               <LeaderboardModal
                 key={progress.cardUserName || session?.user.displayName || 'guest'}
